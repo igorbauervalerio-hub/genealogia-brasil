@@ -457,7 +457,7 @@ const arvore = {
   marcaCaminho(pos) {
     const lado = pos === estado.sel && this.ladoAberto(), alvo = lado ? procuraLado(lado)?.ch : pos && 'p' + pos, k = [pos, alvo].join(); if (this.marcado === k && this.marcaGeo === this.geo) return; this.marcado = k; this.marcaGeo = this.geo;
     this.marca.replaceChildren(); this.marcas = []; if (!pos || !this.geo.has('p' + pos)) return; const c = [...caminho(pos), 1].filter(q => this.geo.has('p' + q)), P = ch => this.vivos.get(ch);
-    c.forEach((q, i) => { const f = q > 1 && this.riscos.get('f' + (q >> 1)); if (f) this.marcas.push({ e: S('path', { class: 'mf', style: `--i:${i}` }), poe: e => e.setAttribute('d', f.e.getAttribute('d')) }); });
+    c.forEach((q, i) => { const f = q > 1 && this.riscos.get('f' + (q >> 1)); if (f) this.marcas.push({ e: S('path', { class: 'mf', style: `--i:${i}` }), poe: e => e.setAttribute('d', f.e.getAttribute('d') || '') }); }); // a linha pode ainda não ter sido desenhada
     const anel = (ch, cls, i) => { const q = this.geo.get(ch); if (q) this.marcas.push({ e: S('rect', { class: cls, width: q.w + 6, height: q.h + 6, rx: q.pos ? 14.5 : 12.5, style: `--i:${i}` }), poe: (e, P) => { const a = P(ch); if (a) { e.setAttribute('x', n2(a.x - q.w / 2 - 3)); e.setAttribute('y', n2(a.y - q.h / 2 - 3)); } } }); };
     c.forEach((q, i) => { if ('p' + q !== alvo) anel('p' + q, 'mc', i); }); if (alvo) anel(alvo, 'mc alvo', 0);
     for (const m of this.marcas) { m.poe(m.e, P); this.marca.append(m.e); }

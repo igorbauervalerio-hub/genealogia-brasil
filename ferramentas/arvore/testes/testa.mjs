@@ -70,7 +70,7 @@ async function testa(b, arq, [tela, width, height]) {
   if (!PARTES.slice(0, 5).some(faz)) return;
   const onde = `${path.basename(arq, '.html')}, ${tela}`, cel = tela === 'celular';
   const c = await b.newContext({ viewport: { width, height }, isMobile: cel, hasTouch: cel, reducedMotion: 'reduce', offline: !servidor }), p = await c.newPage(), erros = [];
-  p.on('pageerror', e => erros.push(e.message)); p.on('console', m => m.type() === 'error' && erros.push(m.text()));
+  p.on('pageerror', e => erros.push(e.message)); p.on('console', m => m.type() === 'error' && erros.push(`${m.text()} (linha ${m.location().lineNumber + 1})`));
   const ok = (cond, oque) => { feitas++; if (!cond) falhas.push(`${onde}: ${oque}`); };
   const esp = ms => p.waitForTimeout(ms), foto = async n => { if (telas) await p.screenshot({ path: path.join(telas, `${path.basename(arq, '.html')}-${tela}-${n}.png`) }); };
   const quando = async (f, arg, ms = 4000) => { try { await p.waitForFunction(f, arg, { timeout: ms }); return true; } catch { return false; } }; // o computador pode estar ocupado: espera a coisa acontecer, e não um tempo fixo
@@ -274,7 +274,7 @@ async function testa(b, arq, [tela, width, height]) {
   if (cel) {
     await p.evaluate(() => { modo('leque'); abrePessoa(1); }); await esp(300); const alturas = [await p.evaluate(() => painel.dataset.altura)];
     const puxa = async dy => { const y = await p.evaluate(() => painel.getBoundingClientRect().top + 60); await p.mouse.move(195, y); await p.mouse.down(); const passos = Math.ceil(Math.abs(dy) / 5); for (let k = 1; k <= passos; k++) await p.mouse.move(195, y + dy * k / passos); await esp(120); await p.mouse.up(); await esp(500); alturas.push(await p.evaluate(() => painel.hidden ? 'fechada' : painel.dataset.altura)); };
-    await puxa(-360); await puxa(330); await puxa(260); ok(alturas.join() === 'metade,inteira,metade,espiada', `ficha no celular: ${alturas}`); await p.evaluate(() => fechaPainel());
+    await puxa(-300); await puxa(330); await puxa(260); /* sem passar do alto: dali em diante, o dedo rola o texto da ficha */ ok(alturas.join() === 'metade,inteira,metade,espiada', `ficha no celular: ${alturas}`); await p.evaluate(() => fechaPainel());
   }
 
   // a página volta como estava: a mesma vista, com a mesma pessoa no meio
@@ -468,7 +468,7 @@ async function testa(b, arq, [tela, width, height]) {
   }
   // Compartilhar abre no que está na tela
   if (n.abas.includes('historias')) { await p.evaluate(() => vaiHist(HIST[0].slug)); await esp(200); await p.evaluate(() => imagem.abre({})); ok(await quando(() => $('#folhaI [data-modelo=historia]').getAttribute('aria-pressed') === 'true'), 'compartilhar: numa história, não abriu na história'); await p.keyboard.press('Escape'); await quando(() => !$('#folhaI').open); }
-  const cartazDe = await p.evaluate(async () => { const q = [...PES.keys()].find(q => q > 1 && !VIVOS.has(q) && !FORA.has(q)); if (!q) return true; aba('arvore'); modo('leque'); abrePessoa(q); imagem.abre({}); await new Promise(f => setTimeout(f, 60)); const c = $('#folhaI .quemI select').value === 'p' + q && $('#folhaI [data-modelo=pessoa]').getAttribute('aria-pressed') === 'true'; $('#folhaI').close(); fechaPainel(); return c; }); ok(cartazDe, 'compartilhar: com a ficha aberta, o cartaz não é o da pessoa');
+  const cartazDe = await p.evaluate(async () => { const q = [...PES.keys()].find(q => q > 1 && !VIVOS.has(q) && !FORA.has(q)); if (!q) return true; aba('arvore'); modo('leque'); abrePessoa(q); imagem.abre({}); await new Promise(f => setTimeout(f, 60)); const s = $('#folhaI .quemI select'), c = s.value === 'p' + q && $('#folhaI [data-modelo=pessoa]').getAttribute('aria-pressed') === 'true' || JSON.stringify({ q, tem: s.value, opcoes: s.options.length, aberta: $('#folhaI').open, classe: $('#folhaI').className, modelo: $$('#folhaI [data-modelo][aria-pressed=true]').map(b => b.dataset.modelo), ficha: !painel.hidden, sel: estado.sel, gente: estado.gente, aba: estado.aba, passo: history.state }); $('#folhaI').close(); fechaPainel(); return c; }); ok(cartazDe === true, `compartilhar: com a ficha aberta, o cartaz não é o da pessoa: ${cartazDe}`);
 
   // a busca perdoa letra trocada, entende parentesco e diz quando não achou
   const procura = await p.evaluate(async () => {
@@ -698,7 +698,7 @@ async function testaTema(b, arq, [tela, width, height]) {
   if (!faz('tema')) return;
   const onde = `${path.basename(arq, '.html')}, ${tela}, tema`, cel = tela === 'celular', erros = [], ok = (cond, oque) => { feitas++; if (!cond) falhas.push(`${onde}: ${oque}`); };
   const c = await b.newContext({ viewport: { width, height }, isMobile: cel, hasTouch: cel, colorScheme: 'dark', offline: !servidor }), p = await c.newPage(), esp = ms => p.waitForTimeout(ms);
-  p.on('pageerror', e => erros.push(e.message)); p.on('console', m => m.type() === 'error' && erros.push(m.text())); await abre(p, arq); await esp(1000);
+  p.on('pageerror', e => erros.push(e.message)); p.on('console', m => m.type() === 'error' && erros.push(`${m.text()} (linha ${m.location().lineNumber + 1})`)); await abre(p, arq); await esp(1000);
   /* A cor de cada texto contra o que está atrás dele, e as duplas de cor que o desenho usa */
   const cores = () => p.evaluate(async partes => {
     const tela = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), memo = new Map(), rgba = c => { if (!memo.has(c)) { tela.clearRect(0, 0, 1, 1); tela.fillStyle = c; tela.fillRect(0, 0, 1, 1); memo.set(c, [...tela.getImageData(0, 0, 1, 1).data]); } return memo.get(c); };

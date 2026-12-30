@@ -153,13 +153,14 @@ const tema = (() => {
   const escuro = () => estado.tema === 'auto' ? aparelho.matches : estado.tema === 'escuro';
   const aplica = e => { for (const [m, cru] of blocos) m.mediaText = e ? cru.replace(RX, '(min-width: 0px)') : 'not all'; metas.forEach(m => { m.content = e ? '#000000' : '#fbfbfd'; }); };
   const avisa = () => document.dispatchEvent(new Event('tema'));
-  aparelho.addEventListener('change', () => { aplica(escuro()); avisa(); });
+  // a cor troca de uma vez: com a transição ligada, cada texto esperava o de fora acabar, e o último demorava quase um segundo para dar para ler
+  const muda = () => { const r = document.documentElement; r.classList.add('sem-anda'); aplica(escuro()); avisa(); void r.offsetWidth; r.classList.remove('sem-anda'); };
+  aparelho.addEventListener('change', muda);
   aplica(escuro());
   return {
     get escuro() { return escuro(); },
     poe(t) {
-      estado.tema = t; guarda.poe('tema', t); const f = () => { aplica(escuro()); avisa(); };
-      if (document.startViewTransition && !calmo()) document.startViewTransition(f); else f();
+      estado.tema = t; guarda.poe('tema', t); if (document.startViewTransition && !calmo()) document.startViewTransition(muda); else muda();
     },
     emClaro(f) {
       if (!this.escuro) return f(); const r = document.documentElement;
