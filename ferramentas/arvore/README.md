@@ -26,6 +26,8 @@ python3 ferramentas/arvore/monta.py exemplo/arvore/dados
 
 O arquivo sai em `exemplo/arvore/arvore.html`. Abra com dois cliques. A família do exemplo é inventada.
 
+**Windows sem Python?** O PowerShell, que já vem nele, também monta a página: peça ao Claude um `monta.ps1` que repita o `monta.py`. Escreva o script sem acento, porque o PowerShell 5.1 lê acento errado. Marque nos dados quem está vivo: esse script não descobre sozinho. Para mandar a parentes, ele tem de parar com erro se o nome de alguém vivo sobrar no arquivo. Testado em 29/12/2026, com uma árvore de 15 pessoas; o script pronto não está aqui. Dica de [ummatias](https://github.com/ummatias), na issue [571](https://github.com/jotage0410/genealogia-brasil/issues/571).
+
 ## Monte a sua família
 
 1. Crie a pasta `minha-familia/arvore/dados`. O git ignora tudo o que está em `minha-familia`.
@@ -53,10 +55,22 @@ A página protege quem está vivo:
 - De quem está vivo, só entram na página o nome, o sexo e o lugar na família: de quem é filho, com quem casou, quem são os irmãos e os filhos. Datas, lugares, fatos e textos ficam de fora. A data do casamento também, mesmo que o outro já tenha morrido.
 - O papel dessa pessoa nos documentos também sai, com um aviso. O documento fica.
 - O registro de nascimento ou de batismo dela fica só como prova de quem são os pais. A data, o lugar, a foto, o link e o texto saem.
-- Se não há notícia da morte e a pessoa pode ter nascido há menos de 110 anos, o programa protege do mesmo jeito e avisa. A página diz "sem notícia da morte", e não que está viva. A conta olha as datas dela e também as dos pais e dos filhos: quem teve um filho em 1890 não está vivo. Se ela já morreu e você não sabe a data, escreva `"morte": {"texto": "Já morreu"}`.
+- Se não há notícia da morte e a pessoa pode ter nascido há menos de 110 anos, o programa protege do mesmo jeito e avisa. A página diz "sem notícia da morte", e não que está viva. A conta olha as datas dela e também as dos pais e dos filhos: quem teve um filho em 1890 não está vivo. Data aberta não prova a morte: "entre 1930 e 1990" conta pelo ano mais novo, e "depois de 1950" não diz até quando. Uma faixa de anos na `nota`, como "prefeito de 1973 a 1976", também não: para isso, use `anos` ou `morte`. Se ela já morreu e você não sabe a data, escreva `"morte": {"texto": "Já morreu"}`.
 - O mesmo vale para irmãos, tios, primos e qualquer parente, em todos os arquivos.
 
 A chave **Esconder vivos**, no menu **Como mostrar** (o botão com três pontos), tira os nomes da tela e das imagens, e com eles as fotos de papel que podem citar um vivo. A escolha fica guardada no aparelho. Mas os nomes continuam dentro do arquivo, e quem recebe o arquivo vê todos. Para mandar a página a alguém, use a opção abaixo.
+
+### Versão com os dados dos vivos
+
+```sh
+python3 ferramentas/arvore/monta.py minha-familia/arvore/dados --com-vivos
+```
+
+É o contrário de `--sem-vivos`, e só para um caso: a página que fica no computador de casa, para a própria família ver. A ficha de quem está vivo entra inteira, com datas, lugares, fatos, história e papéis. Sem esta opção, da geração dos pais aparece só o nome.
+
+Quem está vivo continua marcado como vivo. A chave **Esconder vivos** tira da tela o nome e também os dados. As imagens de **Compartilhar** nunca levam a data nem o lugar de quem está vivo. `--com-vivos` e `--sem-vivos` juntos dão erro.
+
+**Nunca ponha um arquivo feito assim em site aberto nem mande para fora da família.** Ele tem data e lugar de nascimento de gente viva. O programa avisa isso no fim da montagem, mas não tem como impedir. Para mandar a alguém, use `--sem-vivos`. Escrito por [armand1m](https://github.com/armand1m), no [PR 579](https://github.com/jotage0410/genealogia-brasil/pull/579).
 
 ### Versão sem os nomes dos vivos
 
@@ -84,6 +98,7 @@ Antes de mandar o arquivo a alguém, confira o que o programa não sabe ver:
 
 O botão com três pontos abre o menu **Como mostrar**. O que você escolhe fica guardado no aparelho, menos **Pistas**, que volta ao começo quando a página abre de novo.
 
+- **Quem aparece**: a família inteira, só o lado do pai, só o lado da mãe ou a família de um meio-irmão. Veja [Família inteira ou um lado só](#família-inteira-ou-um-lado-só).
 - **Pistas**: mostra ou esconde quem ainda é só possibilidade.
 - **Irmãos**: na Árvore, põe os irmãos de cada antepassado.
 - **Esconder vivos**: tira da tela e das imagens o nome de quem está vivo.
@@ -107,7 +122,7 @@ O botão **+** no alto (no celular, **Mais** e **Pôr parente**) põe um parente
 - Com **Esconder vivos** ligado, a lista que tem gente viva não sai: ela levaria os nomes.
 - Para pôr na árvore de vez, junte o arquivo à pasta `dados` e monte de novo. Veja o [anotados.json](#anotadosjson).
 
-A versão feita com `--sem-vivos` não deixa anotar.
+A versão feita com `--sem-vivos` não deixa anotar. Com um lado só à mostra, também não: volte para a família inteira.
 
 ## Os números da árvore
 
@@ -184,16 +199,18 @@ O que cada campo quer dizer:
 - `titulo`: vem antes do nome, como "Padre" ou "Capitão".
 - `id`: o código da pessoa no FamilySearch, se houver. Vira um link na ficha.
 - `lugar` e `docs`: usam o `slug` do lugar e do documento. Slug é um apelido curto, sem espaço e sem acento.
-- `anos`: o resumo que aparece embaixo do nome. Formas que a página entende: `1901 a 1980`, `cerca de 1901 a 1980`, `nasceu em 1901`, `morreu em 1950`, `batizado em 1890`, `batizado em 1868, morreu em 1940`, `citado em 1900`, `1901, morreu bebê`.
+- `anos`: o resumo que aparece embaixo do nome. Formas que a página entende: `1901 a 1980`, `cerca de 1901 a 1980`, `nasceu em 1901`, `morreu em 1950`, `batizado em 1890`, `batizado em 1868, morreu em 1940`, `citado em 1900`, `1901, morreu bebê`. A data tem dúvida? Escreva a dúvida: `cerca de 1901`, `morreu antes de 1950`, `nasceu em 1901, morreu antes de 1950`, `cerca de 1901, morreu por volta de 1950`.
+- `nasc` e `morte`: o `texto` vale como está. "Antes de 1921", "entre 1910 e 1921" e "depois de 1915" são limites: as Datas mostram até onde se sabe, e não uma morte certa. O lugar do nascimento mudou de país? Escolha o país em `nasc.pais`: `"pais": "Polônia"`, o de hoje, ou `"pais": "Alemanha"`, se a família prefere o da época.
 - `origem`: de que estado ou país a pessoa é, para a bandeira. Só precisa quando a página não acerta sozinha: ela já olha o nascimento, o batismo, os irmãos, o casamento e os filhos. Escreva `"origem": "Portugal"` ou, se for palpite, `"origem": { "lugar": "Vicenza, Itália", "provavel": true, "porque": "A família conta." }`. Vale também para irmãos, tios e quem está em parentes.json. Quem está vivo fica sem bandeira.
 - `passo`: a prova da ligação entre a pessoa e o filho ou a filha. `por_que` diz como se sabe. `contra` diz o que pesa contra. `falta` diz o que procurar.
 - `fatos`: escreva no presente e comece pelo verbo, como "Nasce em", "É batizado em", "Casa com", "Mora em", "Vai para", "Morre em". As Datas e o Mapa usam essas palavras.
-- `irmaos`: os irmãos da pessoa. Campos: `nome`, `sexo`, `vivo`, `anos`, `nasc`, `morte`, `nivel`, `nota`, `pares` e `filhos`. Meio-irmão leva `"lado": "pai"` ou `"lado": "mae"`. Em `par`, ponha o nome da outra mãe ou do outro pai, igual ao que está em `pares`.
-- `pares`: outras pessoas com quem o antepassado casou ou teve filhos. Campos: `nome`, `sexo`, `anos`, `casamento`, `nivel`, `por_que`, `contra`, `falta`, `historia` e `filhos`.
+- `irmaos`: os irmãos da pessoa. Campos: `nome`, `sexo`, `vivo`, `anos`, `nasc`, `morte`, `nivel`, `nota`, `pares`, `filhos` e, em meio-irmão, [`outro_lado`](#família-inteira-ou-um-lado-só). Meio-irmão leva `"lado": "pai"` ou `"lado": "mae"`. Em `par`, ponha o nome da outra mãe ou do outro pai, igual ao que está em `pares`.
+- `pares`: outras pessoas com quem o antepassado casou ou teve filhos. Campos: `nome`, `sexo`, `anos`, `casamento`, `nivel`, `por_que`, `contra`, `falta`, `historia` e `filhos`. Na pessoa 1, `conjuge` é outro jeito de escrever `pares`.
+- `filhos`: os filhos da pessoa. Na 1, é a geração de baixo. Num antepassado, são os que não estão na linha direta.
 - `casamento`: o ano, uma frase ou os dois: `{ "ano": 1926, "texto": "Casa em Campinas." }`. Se faltar, a página usa o fato que começa com "Casa com". Quem casou mais de uma vez diz com quem foi: `"com": "Eulália Pitanga"`.
 - `irmaos_e_filhos`: um jeito rápido de anotar filhos e irmãos, em texto. Campos: `nome`, `relacao` e `nota`. Veja [Quem aparece em mais de um lugar](#quem-aparece-em-mais-de-um-lugar).
 - `alerta`: um recado curto que aparece no alto da ficha.
-- `mesmo_que`: número da posição canônica quando a mesma pessoa aparece em dois ramos (implexo, como casamento entre primos). A ascendência fica na posição canônica, sem precisar duplicar os pais nem as gerações acima, e cada posição mantém a prova do seu próprio `passo`.
+- `mesmo_que`: número da posição canônica quando a mesma pessoa aparece em dois ramos (implexo, como casamento entre primos). A ascendência fica na posição canônica, sem precisar duplicar os pais nem as gerações acima, e cada posição mantém a prova do seu próprio `passo`. Se os dois galhos já vieram preenchidos sem `mesmo_que`, o `monta.py` também reconhece sozinho quem é a mesma pessoa falecida (pelo mesmo código `id`, ou pelo mesmo nome completo com datas compatíveis e mesmo cônjuge ou pais) e deixa um atalho no lugar da cópia. Ele avisa quem juntou. Sem data dos dois lados, nome igual não basta. Juntou quem não devia? Use `pessoas_distintas`, no `familia.json`.
 - `descartados`: quem já foi procurado e não era da família. Evita refazer a mesma busca.
 
 #### Tios, primos e sobrinhos dentro da ficha
@@ -382,7 +399,41 @@ Opcional. Sem ele, valem os padrões.
 - `ramos`: o nome de cada um dos quatro lados, nas posições 4, 5, 6 e 7. O padrão é o sobrenome. Para as avós vale o do pai delas, porque o nome costuma ser o de casada. Se dois lados ficam com o mesmo nome, os dois ganham a explicação, como "Aroeira (avó, mãe da mãe)".
 - `fora`: posições que a família pediu para não pesquisar. Elas ficam em branco, e quem viria acima delas também não entra.
 - `nomes_curtos`: um nome menor, para quando o espaço é pouco.
+- `mesma_pessoa`: lista de grupos de posições (como `[[176, 180]]`) que são a mesma pessoa falecida, quando ainda faltam dados para o `monta.py` perceber sozinho.
+- `pessoas_distintas`: lista de pares de posições (como `[[89, 353]]`) de homônimos que não devem ser juntados.
+- `lados`: o título de quando a página mostra um lado só. Veja abaixo.
 - `outra_arvore`: um botão no alto que abre outra página da mesma pasta. Veja abaixo.
+
+#### Família inteira ou um lado só
+
+No menu **Como mostrar**, a escolha **Quem aparece** tem **Família inteira**, **Só o lado do pai** e **Só o lado da mãe**. Ela aparece sozinha, quando o pai ou a mãe da posição 1 tem pelo menos um dos pais na árvore. A escolha fica guardada no aparelho, e o botão ao lado do título volta para a família inteira.
+
+No lado da mãe, por exemplo:
+
+- ela passa a ser a pessoa de baixo, e os graus (pais, avós, bisavós) são contados a partir dela;
+- os filhos dela ficam embaixo, cada um com o pai que tem. Meio-irmão que é só do lado do pai fica de fora;
+- do lado do pai, só ele aparece, como par dela: ninguém mais, nem na árvore, nem nas datas, nem no mapa, nem nos documentos;
+- se a mesma pessoa está nos dois lados (casamento entre primos), ela fica, com quem está acima dela;
+- ficam as histórias que têm alguém deste lado em `quem` ou em `liga`, com os papéis que elas citam. Uma história que junta os dois lados aparece nos dois, com o texto inteiro.
+
+**A família de um meio-irmão.** Quem está na posição 1 tem um irmão só por parte de mãe (ou só de pai)? Ponha na ficha dele, em `irmaos`, o outro lado dele: o pai e os avós que não são da posição 1. Cada um leva a posição que teria na árvore do irmão (2 é o pai dele, 3 a mãe, 4 e 5 os pais do pai, e assim por diante). A escolha ganha a opção **Família de (nome do irmão)**: ele embaixo, o lado em comum como já estava, e o outro lado dele ao lado.
+
+```json
+{ "nome": "Davi Sabiá Cedro", "sexo": "M", "vivo": true, "lado": "mae", "par": "Hugo Cedro",
+  "outro_lado": [
+    { "pos": 2, "nome": "Hugo Cedro", "sexo": "M", "vivo": true },
+    { "pos": 4, "nome": "Abel Cedro", "sexo": "M", "anos": "1925 a 1990", "nota": "Era ferreiro." },
+    { "pos": 5, "nome": "Rute Peroba", "sexo": "F", "anos": "1930 a 2001" }
+  ] }
+```
+
+Em `outro_lado` cabem `pos`, `nome`, `sexo`, `vivo`, `anos`, `nasc`, `morte`, `nivel`, `por_que` e `nota`. É uma ficha curta, sem papéis: entra como memória da família. De quem está vivo ficam só o nome e o sexo.
+
+O título vira "Título: lado da mãe". Para escolher outro, ponha no `familia.json`:
+
+```json
+"lados": { "pai": "Família Jequitibá", "mae": "Família Aroeira" }
+```
 
 #### Quem tem dois casais de pais
 
@@ -435,6 +486,12 @@ python3 ferramentas/arvore/teste_monta.py
 ```
 
 Se houver Node no computador, ele também confere quem é parente de quem na página (`js/1b-familia.js`).
+
+O recorte de um lado só e o lugar dos primos têm testes que só precisam do Node:
+
+```sh
+node --test ferramentas/arvore/testes/testa_recorte.mjs ferramentas/arvore/testes/testa_sobrinhos.mjs
+```
 
 O teste da página abre um navegador de verdade e precisa do Node e do Playwright:
 

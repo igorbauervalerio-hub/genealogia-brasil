@@ -22,6 +22,29 @@ O mais velho de cada lado da família. Se não há mais avó nem tia: primo do p
 - Áudio é melhor que texto. Peça licença para guardar.
 - Não lembrar também é resposta. Assunto que dói, deixe quieto.
 
+## Três perguntas para fazer logo
+A resposta muda o cartório, o ano ou o sobrenome da busca. Quem sabe pode não contar, por achar que você já sabe.
+
+1. **"Alguém foi registrado depois de grande, ou com outra data?"** O registro sai do ano certo, e às vezes sai também da cidade.
+2. **"Alguém foi criado por outra família?"** Os pais que a família conta podem não ser os do papel. Pergunte com jeito, e só sobre quem já morreu.
+3. **"Alguém mudou de nome ou de sobrenome?"** Por casamento, por erro do cartório, por apelido que virou nome, para juntar com o do irmão.
+
+Pergunte antes da primeira busca, ou assim que ela der zero no lugar e no ano em que devia achar. Se a resposta for "não sei", anote também: assim ninguém pergunta de novo.
+
+Exemplo inventado: ninguém achava o nascimento de Simão Jatobá na Vila do Ipê, em 1907. A sobrinha contou que ele "se registrou para casar". O casamento foi em Cedro, em 1939. O nascimento pode estar em Cedro, nesse ano ou um pouco antes. Dica de [viniciusdsandrade](https://github.com/viniciusdsandrade), no [PR 328](https://github.com/jotage0410/genealogia-brasil/pull/328).
+
+## Peça o papel pelo nome: certificado de reservista
+Quando se pede "algum documento", as pessoas pensam em certidão. O **certificado de reservista**, de quem passou pelo alistamento militar, costuma ficar esquecido na gaveta. Ele pode trazer foto, dia e lugar de nascimento e o **nome do pai e da mãe**. Serve quando não se acha nascimento, casamento nem óbito.
+
+1. Peça assim: "alguém guardou o certificado de reservista ou a carteira de trabalho dele?".
+2. Peça foto de tudo: frente, verso e as partes dobradas. A data de emissão, a profissão e o endereço podem ter ficado fora da primeira foto.
+3. Compare os pais com os óbitos dos irmãos, e a data com o registro de nascimento.
+4. Anote quem guardava o papel. Isso ajuda a mostrar que é da pessoa certa, e não de alguém de mesmo nome.
+
+Exemplo inventado: ninguém achava os pais de Zeca Sabiá. O certificado dele, da classe de 1920, diz "filho de Bento Sabiá e de Rita Jatobá". O óbito de um irmão dá o mesmo casal.
+
+*Engana* de dois jeitos. A data pode diferir da do registro civil. E o nome da mãe pode vir em outra forma. Testado em 30/12/2026 com um certificado de 3ª categoria. Dica de [bruschu](https://github.com/bruschu).
+
 ## Cruzar cada lembrança com um papel
 
 | Se ele disser | Procure | O que o papel pode dar |
@@ -38,6 +61,8 @@ O mais velho de cada lado da família. Se não há mais avó nem tia: primo do p
 | "Casou duas vezes" | Os dois casamentos. O segundo cita o cônjuge morto | Pais, e a data-limite da primeira morte |
 | "Todo mundo chamava de Nenê" | Irmãos com os mesmos pais, um por um | O nome de verdade |
 | "O sobrenome era outro" | Batismo dos filhos mais velhos, nas grafias antigas | A forma original |
+| "Foi registrado depois de grande" | Nascimento no cartório de onde a pessoa morava, perto do ano do casamento, do título de eleitor ou do serviço militar | O registro que não estava no ano certo |
+| "Foi criado pela madrinha" | Batismo, com os pais de sangue. Testamento e inventário de quem criou | Os dois casais, cada um no seu papel |
 
 Cada resultado volta para o lado da frase: **confirmado**, **não bate** ou **sem papel ainda**.
 

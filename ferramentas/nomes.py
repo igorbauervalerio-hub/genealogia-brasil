@@ -33,7 +33,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from buscar_texto import paginas  # noqa: E402
+from buscar_texto import ler_texto, paginas  # noqa: E402
 from grafias import curingas, expressao, variantes  # noqa: E402
 import tabela_csv  # noqa: E402
 
@@ -52,11 +52,15 @@ andre andrea andreas
 antonia ant.a antonietta
 antonio ant.o anton
 baptista batista bap.ta bapt.a battista
+barbara barbora barb.a
 bartolomeu bartholomeu barth.eu bartolomeo
+benedita benedicta bened.a
+benedito benedicto bened.o bened.to
 bento b.to benedetto
 bernarda
 bernardino bern.no bernard.no
 bernardo bern.do bernard.o
+brigida brizida brisida
 caetano caet.o gaetano
 candida
 candido
@@ -74,11 +78,13 @@ domingos dom.os doming.os domenico
 eduardo
 elisa eliza elisia
 emilia em.a
+escolastica escholastica scholastica
 estacio
 estevao estevam est.vam stefano
 eugenia
 eugenio
 eulalia
+ezequiel ezechiel
 felicia felicidade
 felipe filipe philippe phelippe felippe filippo
 fernando fern.do ferdinando
@@ -94,8 +100,11 @@ gregorio greg.o
 guilherme guilh.e guglielmo wilhelm
 helena elena
 henrique henr.e enrico heinrich
+hermenegildo ermenegildo hermenigildo
+ildefonso idelfonso
 inacia ignacia ign.a ign.ca
 inacio ignacio ign.o ign.co ignazio
+ines ignez ignes inez agnes agnese
 isabel izabel ysabel iz.el izab.el isab.el isabella elisabetta
 jacinta jacintha hyacintha
 jacinto jacintho hyacintho
@@ -125,6 +134,7 @@ luisa luiza l.za luigia
 libania
 luciana
 luciano
+madalena magdalena magd.a maddalena
 manoel manuel m.el man.el mel manel
 manoela manuela m.la man.la
 margarida marg.da margherita margarete
@@ -132,6 +142,7 @@ maria m.a mar.a
 mariana marianna mar.na marian.a
 martinho mart.o martino martin
 mateus matheus math.s matteo
+micaela michaela
 miguel mig.el michele michael
 narcisa
 narciso
@@ -141,10 +152,12 @@ paulina
 paulino
 paulo paolo paul
 pedro p.o ped.o pietro peter
+petronilha petronila petronilla
 quiteria quit.a
 rafael raphael raffaele
 raimunda raymunda
 raimundo raymundo
+raquel rachel rachele
 rita
 rosa roza rosina
 salvador salv.or salvatore
@@ -232,11 +245,25 @@ def cortes(palavra):
     return {palavra} | {palavra[:i] + palavra[i + 1:] for i in range(len(palavra))}
 
 
+# "Nogr.a", "Med.os" e "Guim.es": letras do começo do sobrenome, ponto e o final.
+ABREVIADO = re.compile(r"([a-z]{3,})\.([a-z]{1,3})")
+
+
+def abrevia(escrito, sobrenome):
+    """"nogr.a" pode ser "nogueira"? As letras vêm na mesma ordem, e o final é igual."""
+    m = ABREVIADO.fullmatch(escrito)
+    if not m or escrito[0] != sobrenome[0] or not sobrenome.endswith(m.group(2)):
+        return False
+    comeco = iter(sobrenome[: -len(m.group(2))])
+    return all(letra in comeco for letra in m.group(1))
+
+
 class Leitor:
     """Diz que palavras do texto podem ser cada palavra da lista."""
 
     def __init__(self, vocabulario):
         self.vocabulario = vocabulario
+        self.abreviadas = [v for v in vocabulario if ABREVIADO.fullmatch(v)]
         self.memoria = {}
         self.por_corte = {}
         for v in vocabulario:
@@ -256,6 +283,12 @@ class Leitor:
             if len(palavra) > 3 and palavra.isalpha():
                 rx = re.compile(expressao(palavra))
                 achadas.update((v, 1) for v in self.vocabulario if rx.fullmatch(v))
+            if not prenome and len(palavra) > 3:
+                for v in self.abreviadas:
+                    if abrevia(v, palavra):
+                        # "Ferr.a" é Ferreira antes de ser Ferrara: o sobrenome raro fica em dúvida
+                        comum = palavra not in COMUNS and any(abrevia(v, c) for c in COMUNS)
+                        achadas[v] = 2 if comum else 1
             if prenome and palavra in GRUPO:
                 achadas.update((v, 1) for v in PRENOMES[GRUPO[palavra]] if v in self.vocabulario)
                 # João e Joana, Francisco e Francisca: outro grupo é outra pessoa
@@ -285,8 +318,20 @@ def gravar(linhas, caminho=LISTA):
     tabela_csv.gravar(caminho, linhas, COLUNAS)
 
 
+def regras_da_arvore():
+    """O monta.py, que tem a conta de quem pode estar vivo. A lista e a página usam a mesma."""
+    pasta = str(Path(__file__).resolve().parent / "arvore")
+    if pasta not in sys.path:
+        sys.path.insert(0, pasta)
+    import monta
+    return monta
+
+
 def pode_estar_viva(nasceu, morreu):
-    return not ano_de(morreu) and ano_de(nasceu) is not None and ano_de(nasceu) > HOJE - VIVO
+    """Sem óbito, e pode ter nascido há menos de 110 anos: "entre 1900 e 1950" vale 1950, e "c1950" também."""
+    regras = regras_da_arvore()
+    ultimo = regras.nasceu_ate(HOJE, None, nasceu)
+    return not regras.ano_de(morreu) and ultimo is not None and ultimo > HOJE - VIVO
 
 
 def mesma(a, b):
@@ -337,8 +382,9 @@ def anos_do_resumo(texto):
     todos = [int(a) for a in re.findall(ano, t)]
     if not todos:
         return None, None
-    fim = re.search(r"\b(?:morr|falec)\w*[^,;.]*", t, re.I)
-    outro = re.match(r"\W*(?:(?:já )?(?:morr|falec)|citad|casad|casou|viveu|vivia)", t, re.I)
+    morrer = r"(?:morr(?:e|eu|em|er|era|eram|endo|ia|iam|id[oa]s?)|falec\w*)\b"  # só o verbo: Morretes e Morrinhos são cidades
+    fim = re.search(rf"\b{morrer}[^,;.]*", t, re.I)
+    outro = re.match(rf"\W*(?:(?:já )?{morrer}|citad|casad|casou|viveu|vivia)", t, re.I)
     faixa = re.search(rf"({ano})\??\s*(?:a|até|-|\u2013)\s*(?:(?:por volta|cerca|antes|depois) de |após |c\. ?)?({ano})", t)
     no_fim = [int(a) for a in re.findall(ano, fim.group())] if fim else []
     if no_fim:
@@ -354,13 +400,9 @@ def da_arvore(pasta):
     """Lê pessoas.json, documentos.json, lugares.json e familia.json. Devolve (linhas, vivos, juntos)."""
     def abre(nome, vazio):
         p = Path(pasta) / nome
-        return json.loads(p.read_text("utf-8")) if p.exists() else vazio
+        return json.loads(p.read_text("utf-8-sig")) if p.exists() else vazio  # com ou sem a marca de UTF-8, como monta.le
 
-    arvore_dir = str(Path(__file__).resolve().parent / "arvore")
-    if arvore_dir not in sys.path:
-        sys.path.insert(0, arvore_dir)
-    import monta as _monta
-
+    _monta = regras_da_arvore()
     dados = abre("pessoas.json", {})
     docs = abre("documentos.json", {}).get("documentos", [])
     lugares = {x["slug"]: x["nome"] for x in abre("lugares.json", {}).get("lugares", [])}
@@ -421,6 +463,8 @@ def da_arvore(pasta):
     def viva(x, nasceu, morreu, geracao):
         if x.get("vivo") is not None:
             return bool(x["vivo"])
+        if nasceu:  # "entre 1900 e 1950" vale 1950; "depois de 1900" vale como sem data
+            nasceu = _monta.nasceu_ate(HOJE, nasceu, (x.get("nasc") or {}).get("texto"), x.get("anos"))
         return not morreu and (nasceu > HOJE - VIVO if nasceu else geracao <= 3)
 
     def anos(x):
@@ -570,6 +614,10 @@ class Pagina:
         perto = [a for k, a in self.anos if abs(k - i) <= 40]
         return max(perto or [a for _, a in self.anos], default=None)
 
+    def sobrenome(self, i):
+        """A palavra i, se pode ser sobrenome. "mor.es" e "nat.al" são "moradores" e "natural", não Moraes e Natal."""
+        return "" if "." in self.baixo[i] and self.itens[i][0][0].islower() else self.baixo[i]
+
     def nome_a_partir(self, i, maximo=5):
         """Posições das palavras do nome que começa em i, até a pontuação ou "filho de"."""
         saida, j = [i], i + 1
@@ -639,11 +687,11 @@ def procurar(paginas_do_texto, pessoas, ano=None):
                 for s in resto:
                     formas = leitor.formas(s)
                     for j in seguinte:
-                        if f.baixo[j] in formas and j not in achadas:
+                        if f.sobrenome(j) in formas and j not in achadas:
                             achadas[j] = (s, formas[f.baixo[j]])
                             break
                 invertido = False
-                if not achadas and i >= 2 and f.baixo[i - 1] == "," and f.baixo[i - 2] in leitor.formas(resto[-1]):
+                if not achadas and i >= 2 and f.baixo[i - 1] == "," and f.sobrenome(i - 2) in leitor.formas(resto[-1]):
                     achadas[i - 2] = (resto[-1], leitor.formas(resto[-1])[f.baixo[i - 2]])  # "Jatobá, Bento"
                     invertido = True
                 ditas = {s for s, _ in achadas.values()}
@@ -761,8 +809,6 @@ def cmd_montar(args):
 
 
 def cmd_anotar(args):
-    if pode_estar_viva(args.nasceu, args.morreu):
-        sys.exit(f"{args.nome} nasceu há menos de {VIVO} anos e não tem óbito. Pode estar viva: não entra na lista.")
     nova = linha(args.nome, outras_formas="|".join(args.forma), sexo=args.sexo, nasceu=args.nasceu, morreu=args.morreu, lugares="|".join(args.lugar),
                  pais="|".join(args.pai_ou_mae), conjuge="|".join(args.conjuge), ramo=args.ramo, quem_e=args.quem, onde=args.onde)
     nova["tipo"] = args.tipo or ""
@@ -773,14 +819,30 @@ def cmd_anotar(args):
             for x in iguais:
                 print("  " + Pessoa(x).rotulo())
             sys.exit("Há mais de uma pessoa com esse nome. Mude no arquivo, ou use --novo se for outra.")
+        if pode_estar_viva(args.nasceu, args.morreu):
+            ano = regras_da_arvore().ano_de
+            obito = ano(iguais[0]["morreu"]) if iguais else None
+            if not obito or obito < ano(args.nasceu):
+                sys.exit(f"{args.nome} nasceu há menos de {VIVO} anos e não tem óbito compatível. Pode estar viva: não entra na lista.")
         if iguais:
             nova["nome"] = iguais[0]["nome"]
-            diz = "Completei" if completar(iguais[0], nova) else "Nada novo em"
+            divergencias = []
+            for campo, nome in (("nasceu", "Nascimento"), ("morreu", "Óbito")):
+                antes, agora = iguais[0][campo], nova[campo]
+                if antes and agora and antes != agora:
+                    divergencias.append(f"{nome}: mantive {antes}, recebi {agora}.")
+            if completar(iguais[0], nova):
+                diz = "Completei"
+            else:
+                diz = "Confira as datas de" if divergencias else "Nada novo em"
             mudou_tipo = args.tipo and iguais[0]["tipo"] != args.tipo
             if mudou_tipo:
                 print(f"Era \"{iguais[0]['tipo']}\", agora é \"{args.tipo}\".")
                 iguais[0]["tipo"] = args.tipo
             print(f"{diz}: {Pessoa(iguais[0]).rotulo()}")
+            if divergencias:
+                print(*divergencias, sep="\n")
+                print(f"Confira a fonte antes de corrigir a lista em {args.lista}.")
         else:
             nova["tipo"] = args.tipo or "família"
             lista.append(nova)
@@ -831,7 +893,7 @@ def cmd_texto(args):
             sys.exit("Ninguém da lista com esse nome.")
     vistos = 0
     for arquivo in arquivos_de_texto(args.arquivos):
-        texto = arquivo.read_text("utf-8", errors="replace")
+        texto = ler_texto(arquivo)
         tabela = arquivo.suffix.lower() in (".tsv", ".csv")  # cada linha é um registro, cada coluna um nome
         folhas = [(n, re.sub(r"[\t;]", " | ", x)) for n, x in enumerate(texto.split("\n"), 1) if x.strip()] if tabela else paginas(texto)
         sinal = "linha" if tabela else "p."
@@ -1019,4 +1081,6 @@ def main():
 
 
 if __name__ == "__main__":
+    from saida import acentos
+    acentos()
     main()

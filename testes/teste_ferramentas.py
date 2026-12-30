@@ -17,9 +17,29 @@ import processo  # noqa: E402
 
 
 class Grafias(unittest.TestCase):
+    def test_final_com_til_escrito_com_n(self):
+        for hoje, antiga in (("Guimarães", "guimaraens"), ("Magalhães", "magalhaens"), ("Simões", "simoens"), ("Simoens", "simoes")):
+            self.assertIn(antiga, grafias.variantes(hoje)[:8], hoje)  # nomes.py formas mostra só oito
+            self.assertTrue(re.fullmatch(grafias.expressao(hoje), antiga), hoje)
+
+    def test_assumpcao(self):
+        for hoje, antiga in (("Assunção", "assumpcao"), ("Assumpção", "assuncao"), ("Redenção", "redempcao")):
+            self.assertIn(antiga, grafias.variantes(hoje), hoje)
+            self.assertTrue(re.fullmatch(grafias.expressao(hoje), antiga), hoje)
+        self.assertTrue(re.fullmatch(grafias.expressao("Assunção"), "assumpcam"))
+        self.assertFalse([v for v in grafias.variantes("Lourenço") if "mp" in v], "só antes de ção")
+
     def test_trocas_conhecidas(self):
         for nome, espera in [("Menezes", "meneses"), ("Moraes", "morais"), ("Sylva", "silva"), ("Philippe", "filippe"), ("Assunção", "asuncao")]:
             self.assertIn(espera, grafias.variantes(nome), nome)
+
+    def test_consoante_que_nao_se_le(self):
+        for nome, espera in [("Batista", "baptista"), ("Baptista", "batista"),
+                             ("Damasceno", "damaceno"), ("Damaceno", "damasceno"),
+                             ("Crescêncio", "crecencio"), ("Priscila", "prisila"),
+                             ("Guimarães", "gimaraes"), ("Nogueira", "nogeira")]:
+            self.assertIn(espera, grafias.variantes(nome), nome)
+            self.assertTrue(re.fullmatch(grafias.expressao(nome), espera), nome)
 
     def test_regex_pega_o_nome_e_as_variantes(self):
         for nome in ("Menezes", "Baptista", "Jatobá", "Araújo", "Conceição"):
@@ -28,8 +48,45 @@ class Grafias(unittest.TestCase):
             for v in grafias.variantes(nome, duas=True):
                 self.assertTrue(rx.fullmatch(v), f"{nome}: {v}")
 
+    def test_correia_e_correa(self):
+        for nome, espera in (("Correia", "correa"), ("Corrêa", "correia"), ("Gouveia", "gouvea"), ("Areias", "areas")):
+            self.assertIn(espera, grafias.variantes(nome)[:8], nome)
+            self.assertTrue(re.fullmatch(grafias.expressao(nome), espera), nome)
+
+    def test_ou_vira_o_e_oi(self):
+        for nome, espera in (("Lourenço", "lorenco"), ("Couto", "coito"), ("Sousa", "sosa"), ("Goulart", "gulart")):
+            self.assertIn(espera, grafias.variantes(nome), nome)
+            self.assertTrue(re.fullmatch(grafias.expressao(nome), espera), nome)
+        self.assertTrue(re.fullmatch(grafias.expressao("Sousa"), "soza"))
+
+    def test_ei_e_ai_que_a_fala_encurta(self):
+        for nome, espera in (("Ribeiro", "ribero"), ("Peixoto", "pexoto"), ("Paixão", "paxao"), ("Queirós", "queros"), ("Meireles", "meyreles")):
+            self.assertIn(espera, grafias.variantes(nome), nome)
+            self.assertTrue(re.fullmatch(grafias.expressao(nome), espera), nome)
+        self.assertFalse(re.fullmatch(grafias.expressao("Leitão"), "letao"), "só antes de j, r e x")
+
     def test_nao_dobra_a_primeira_letra(self):
         self.assertFalse([v for v in grafias.variantes("Menezes") if v.startswith("mm")])
+
+    def test_h_do_comeco_cai(self):
+        for nome, espera in (("Horta", "orta"), ("Henriques", "enriques"), ("Honório", "onorio")):
+            self.assertIn(espera, grafias.variantes(nome), nome)
+            self.assertTrue(re.fullmatch(grafias.expressao(nome), espera), nome)
+
+    def test_h_a_mais_no_comeco_vai_no_fim_da_lista(self):
+        for nome, espera in (("Ermida", "hermida"), ("Orta", "horta"), ("Alencar", "halencar")):
+            self.assertEqual(espera, grafias.variantes(nome)[-1], nome)
+            self.assertTrue(re.fullmatch(grafias.expressao(nome), espera), nome)
+        self.assertFalse(re.fullmatch(grafias.expressao("Curió"), "hcurio"))
+
+    def test_curinga_tem_um_sinal_por_letra(self):
+        for nome, espera in (("Gomes", "gom??"), ("Simão", "sim??"), ("Marques", "mar??es"), ("Menezes", "menez??")):
+            self.assertIn(espera, grafias.curingas(nome), nome)
+        # "?" vale uma letra: a busca só acha o próprio nome se tiver o mesmo número de letras
+        for nome in ("Gomes", "Simão", "Marques", "Henriques", "Conceição", "Jatobá"):
+            for busca in grafias.curingas(nome):
+                if "*" not in busca:
+                    self.assertEqual(len(busca), len(buscar_texto.limpar(nome)), f"{nome}: {busca}")
 
 
 class Busca(unittest.TestCase):
@@ -56,6 +113,35 @@ class Busca(unittest.TestCase):
         rx = re.compile(buscar_texto.limpar_regex(r"curi[oó]\s+jatob[aá]"), re.I)
         self.assertTrue(rx.search(buscar_texto.limpar("Rita Curió   Jatobá")))
 
+    def test_le_arquivo_salvo_no_windows(self):
+        texto = "Bento Jatobá\nRita Curió\n"
+        do_windows = texto.replace("\n", "\r\n")
+        with tempfile.TemporaryDirectory() as t:
+            arquivo = Path(t) / "livro.txt"
+            for formato in ("utf-8", "utf-8-sig", "cp1252", "utf-16"):
+                arquivo.write_bytes(do_windows.encode(formato))
+                self.assertEqual(buscar_texto.ler_texto(arquivo), texto, formato)
+            arquivo.write_bytes(texto.encode("utf-8") + b"\xff")
+            self.assertIn("Rita Curió", buscar_texto.ler_texto(arquivo), "um pedaço estragado não muda o resto")
+            com_falhas = "Rita Curió \ufffd \ufffd \ufffd"  # o PDF já veio com letra perdida
+            arquivo.write_text(com_falhas, "utf-8")
+            self.assertEqual(buscar_texto.ler_texto(arquivo), com_falhas)
+
+    def test_lista_de_nomes_salva_no_windows(self):
+        with tempfile.TemporaryDirectory() as t:
+            livro, lista = Path(t) / "livro.txt", Path(t) / "sobrenomes.txt"
+            livro.write_text("o tenente Bento Jatobá casou", "utf-8")
+            for formato in ("utf-8-sig", "cp1252"):
+                lista.write_bytes("Jatobá\r\nCurió\r\n".encode(formato))
+                saida, velho = io.StringIO(), sys.argv
+                sys.argv = ["buscar_texto.py", str(livro), "--lista", str(lista)]
+                try:
+                    with contextlib.redirect_stdout(saida):
+                        buscar_texto.main()
+                finally:
+                    sys.argv = velho
+                self.assertIn("Jatobá: 1", saida.getvalue(), formato)
+
     def test_arquivo_inexistente_com_extensao_da_erro(self):
         with tempfile.TemporaryDirectory() as t:
             ok = Path(t) / "ok.txt"
@@ -76,6 +162,14 @@ class Certidao(unittest.TestCase):
         r = matricula.ler("000000 01 55 1935 1 00012 034 0000567 17")
         self.assertEqual((r["ano do registro"], r["livro"], r["folha"], r["termo"]), ("1935", "12", "34", "567"))
         self.assertIn("certo", r["dígito verificador"])
+
+    def test_ficha_do_cartorio(self):  # os seis primeiros números abrem a ficha pública do CNJ
+        r = matricula.ler("000123 01 55" + " 1935 1 00012 034 0000567 00")
+        self.assertEqual(r["ficha do cartório"], "https://justicaaberta.cnj.jus.br/produtividade-serventia-extrajudicial/000123")
+        self.assertEqual(r["acervo"], "do próprio cartório")
+        incorporado = matricula.ler("000123 02 55" + " 1935 1 00012 034 0000567 00")["acervo"]
+        self.assertIn("incorporado", incorporado)
+        self.assertIn("Acervos recolhidos", incorporado)
 
     def test_digito_verificador_cnj(self):
         # Casos conferidos contra o calculador oficial da Arpen-SP (incluindo resto 10 -> 1);
@@ -131,6 +225,9 @@ class Confere(unittest.TestCase):
         }
         for tipo, linha in casos.items():
             self.assertIn(tipo, confere.dados_pessoais(linha), linha)
+        # Celular com espaço depois do nove (ex.: (11) 9 NNNN-NNNN) também deve ser apontado
+        self.assertIn("telefone", confere.dados_pessoais("ligue (11) 9 1234" + "-5678"))
+        self.assertIn("telefone", confere.dados_pessoais("11 9 1234" + "-5678"))
         # E-mail pessoal em .edu.br, .org.br, em itálico ou precedido de pontuação também deve ser apontado
         self.assertIn("e-mail", confere.dados_pessoais("joao.silva" + "@universidade.edu.br"))
         self.assertIn("e-mail", confere.dados_pessoais("maria" + "@instituto.org.br"))

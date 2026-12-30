@@ -60,7 +60,7 @@ const mapa = (() => {
     for (const [s, l] of LUG) { const r = reg(regDe(l)), o = novo({ slug: s, chave: s, nome: l.nome, l, reg: r, X: l.lon, Y: my(l.lat), aprox: aprox(l), papeis: papeis.get(s) || 0, par: null, juntos: [], p: mola(.5), alvoP: 0 }); lugs.set(s, o); r.lugs.push(o); }
     anoMin = 9999; anoMax = 0;
     for (const p of D.pessoas) {
-      if (VIVOS.has(p.pos) || ePonteiro(p.pos) || acimaDePonteiro(p.pos) || (ePista(p.pos) && !estado.pistas)) continue;
+      if (oculto(p.pos) || ePonteiro(p.pos) || acimaDePonteiro(p.pos) || (ePista(p.pos) && !estado.pistas)) continue;
       const m = new Map(), paradas = [], par = lug => { if (!m.has(lug)) m.set(lug, { pos: p.pos, lug, reg: lug.reg, nasceu: null, morreu: null, viveu: [], citada: [], ano: null }); return m.get(lug); };
       const vida = (z, c) => {
         const lug = z?.lugar && lugs.get(z.lugar), s = String(z?.texto || ''); if (!lug) return;
@@ -702,7 +702,7 @@ const mapa = (() => {
   const linhaP = (pos, txt) => linhaGente('p' + pos, txt, { so: true });
   function htmlLugar(l) {
     const ev = eventos().filter(e => e.lugar === l.slug), pres = l.gente.filter(q => q.pres), cit = new Map(l.gente.filter(q => !q.pres).map(q => [q.pos, relacao(q, '').replace(/^Só é citad/, 'Citad')]));
-    for (const e of ev) if (e.doc) for (const x of e.doc.papeis || []) if (x.pos && PES.has(x.pos) && !VIVOS.has(x.pos) && (estado.pistas || !ePista(x.pos)) && !pres.some(q => q.pos === x.pos) && !cit.has(x.pos)) cit.set(x.pos, `${maiuscula(x.papel || 'citada')}, em ${e.ano}`);
+    for (const e of ev) if (e.doc) for (const x of e.doc.papeis || []) if (x.pos && PES.has(x.pos) && !oculto(x.pos) && (estado.pistas || !ePista(x.pos)) && !pres.some(q => q.pos === x.pos) && !cit.has(x.pos)) cit.set(x.pos, `${maiuscula(x.papel || 'citada')}, em ${e.ano}`);
     const so = [...cit].sort((a, b) => a[0] - b[0]), c = siglaDe(l.reg.nome);
     return `<section class="fLug"><header class="pcab t0"><h2 tabindex="-1">${T(l.nome)}</h2><p class="par">${c && l.l.regiao ? bandeira(c, { tam: 18 }) : ''}<span>${T(l.l.regiao || '')}</span></p></header>
       ${l.l.nota ? `<p class="notaP">${T(l.l.nota)}</p>` : ''}
@@ -857,7 +857,7 @@ const mapa = (() => {
       if (est.foco !== f) { est.foco = f; } mudaArcos();
     },
     traz(pos, chega) {
-      const l = pos && porPos.get(pos); if (!pos) return; zona = null; if (!l) { const n = noDe('p' + pos); recado(n?.semNoticia ? 'Sem notícia da morte, o mapa não mostra os lugares da pessoa.' : n?.vivo ? 'O mapa não mostra onde está quem vive.' : `${nome(pos)} não tem lugar nos papéis.`); return; }
+      const l = pos && porPos.get(pos); if (!pos) return; zona = null; if (!l) { const n = noDe('p' + pos); recado(!omite(n) ? `${nome(pos)} não tem lugar nos papéis.` : n?.semNoticia ? 'Sem notícia da morte, o mapa não mostra os lugares da pessoa.' : 'O mapa não mostra onde está quem vive.'); return; }
       const ps = l.some(q => q.pres) ? l.filter(q => q.pres) : l, us = [...new Set(ps.map(q => q.lug))], v = livre(), cabeJa = !V.raf && ps.every(q => { const x = V.x + q.x, y = V.y + q.y; return q.ap && x > v.l + 40 && x < v.r - 40 && y > v.t + 30 && y < v.b - 30; });
       if (cabeJa && !chega) return; V.tocado = true; if (us.length === 1) { vaiLug(us[0]); return; }
       const f = cel && !painel.hidden ? { t: 14, r: 44, b: 14, l: 44 } : folga(), um = new Set(us.map(o => o.reg)).size === 1, a = encaixaLug(us, um ? { ...f, r: f.r + 20 } : f, um ? Math.max(...us.map(o => o.kNome < 1e8 ? o.kNome : 0)) * 1.05 : 400, um ? us[0].reg.kAbre * 1.05 : 3); V.vai(a.x, a.y, a.k);

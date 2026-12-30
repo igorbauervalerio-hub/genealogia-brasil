@@ -4,6 +4,7 @@
   ver       antes de abrir um livro, diz se alguém já passou por ele
   anotar    depois de procurar, guarda uma linha
   faltando  lista o que ficou pela metade e os zeros sem teste
+  placar    conta o que rendeu, por jeito de procurar e por site
 
 Uso:
   python3 buscas.py ver "Vila do Ipê" --anos 1880-1885
@@ -12,9 +13,14 @@ Uso:
       --anos 1880-1885 --procurei "Bento Jatobá" --como imagem \\
       --li "imagens 1 a 30" --falta "31 a 50" --resultado "não achei"
   python3 buscas.py faltando
+  python3 buscas.py placar
 
 Leu o resto depois? Anote de novo com o mesmo livro, nome, anos e modo, sem
---falta. A linha nova fecha a velha.
+--falta. A linha nova fecha a velha. Busca sem número de filme só fecha
+outra do mesmo --lugar.
+
+O site falhou? Ponha em --resultado o que ele disse, como "429", "sessão vencida"
+ou "Faça sua busca novamente". A busca não conta como feita e fica em "refazer".
 
 O diário é minha-familia/buscas.csv e abre no Excel. Cada busca é uma linha
 nova no fim, então vários agentes podem anotar ao mesmo tempo. O "ver" aceita
@@ -36,7 +42,10 @@ DIARIO = Path(__file__).resolve().parent.parent / "minha-familia" / "buscas.csv"
 COLUNAS = ["dia", "onde", "lugar", "anos", "procurei", "como", "li", "falta", "teste", "resultado", "link", "quem"]
 COMO = ("imagem", "transcrição", "busca", "índice", "livro")
 ZERO = re.compile(r"(nada|zero|0+(?!\d)|nao (ha|achei|achou|achado|encontr|aparece|consta|tem)|nenhum|ninguem|sem resultado)")
-FALHA = re.compile(r"\b(erro|falh|nao abri|nao carreg|fora do ar|nao pesquisad)")
+FALHA = re.compile(r"\b(erro|falh|nao abri|nao carreg|fora do ar|nao pesquisad|nao respond|nao funcion|em manutencao|tempo esgotado|captcha|"
+                   r"faca sua busca novamente|tente (novamente )?mais tarde|sessao (venc|expir)|(site|busca|acesso) (\w+ )?(bloque|caiu|travou))")
+# "429", "deu 503" e "403, acesso negado" são o site recusando. "403 fichas" é resultado de busca.
+CODIGO_DO_SITE = re.compile(r"(^|\b(http|deu|veio|codigo|resposta) )(401|403|429|50[234])(?=$|[,.;:)]| (do|da|no|na|e|por)\b)")
 SOLTAS = PARTICULAS | {"n", "s", "nossa", "senhora"}  # "N. S. do Monte" e "Nossa Senhora do Monte"
 SITES_CONHECIDOS = {
     "familysearch": "familysearch", "fs": "familysearch",
@@ -120,7 +129,7 @@ def sem_teste(x):
 
 
 def falhou(x):
-    return bool(FALHA.search(limpo(x["resultado"] + " " + x["falta"])))
+    return bool(FALHA.search(limpo(x["resultado"] + " " + x["falta"])) or CODIGO_DO_SITE.search(limpo(x["resultado"])))
 
 
 def site_de(onde):
@@ -137,15 +146,28 @@ def site_de(onde):
     return tuple(sorted(achados))
 
 
+def numeros_do_livro(x):
+    """O número do filme ou do livro. Ele diz sozinho qual é o livro."""
+    return [p for p in pedacos(x["onde"]) if p.isdigit() and len(p) > 4]
+
+
 def chave(x):
     """Mesmo livro, mesmo nome, mesmos anos, mesmo modo: a linha mais nova vale."""
-    onde = [p for p in pedacos(x["onde"]) if p.isdigit() and len(p) > 4] or pedacos(x["onde"])
+    onde = numeros_do_livro(x) or pedacos(x["onde"])
     return tuple(tuple(sorted(map(som, p))) for p in (onde, pedacos(x["procurei"]))) + (periodo(x["anos"]), limpo(x["como"]))
 
 
+def outro_lugar(a, b):
+    """As duas buscas dizem o lugar, e não é o mesmo? "Vila do Ipê" e "Vila do Ipê, BA" são um só."""
+    la, lb = (set(map(som, pedacos(x["lugar"]))) for x in (a, b))
+    return bool(la and lb) and not (la <= lb or lb <= la)
+
+
 def mesmo_alvo(a, b):
-    """Mesma chave, separando apenas quando ambos citam sites conhecidos e diferentes."""
+    """Mesma chave, separando quando ambos citam sites conhecidos e diferentes ou, sem número de livro, lugares diferentes."""
     if chave(a) != chave(b):
+        return False
+    if not numeros_do_livro(a) and outro_lugar(a, b):
         return False
     sa, sb = site_de(a["onde"]), site_de(b["onde"])
     return not sa or not sb or bool(set(sa) & set(sb))
@@ -231,6 +253,33 @@ def cmd_faltando(args):
         print("Nada pela metade.")
 
 
+def rendeu(x):
+    return not falhou(x) and not ZERO.match(limpo(x["resultado"]))
+
+
+def cmd_placar(args):
+    buscas = ultimas(ler(args.diario))
+    if not buscas:
+        print("Nenhuma busca anotada ainda.")
+        return
+    print(f"O QUE RENDEU ATÉ AQUI: {len(buscas)} busca(s). Vale a última anotação de cada uma.")
+    for titulo, grupo in (("POR JEITO DE PROCURAR", lambda x: modo(x["como"])), ("POR SITE OU ARQUIVO", lambda x: " e ".join(site_de(x["onde"])))):
+        conta = {}
+        for x in buscas:
+            conta.setdefault(grupo(x) or "outros", []).append(x)
+        linhas = []
+        for nome, lista in conta.items():
+            valeram = [x for x in lista if not falhou(x)]  # site fora do ar não é tentativa
+            boas, secos, caiu = sum(map(rendeu, valeram)), sum(map(sem_teste, valeram)), len(lista) - len(valeram)
+            texto = f"achou em {boas} de {len(valeram)}" if valeram else "nenhuma terminou"
+            texto += (f"; zeros sem teste: {secos}" if secos else "") + (f"; o site falhou: {caiu}" if caiu else "")
+            linhas.append((-boas / max(len(valeram), 1), -len(valeram), nome, texto))
+        print(titulo)
+        for _, _, nome, texto in sorted(linhas):
+            print(f"    {nome}: {texto}")
+    print("Menos de dez buscas numa linha é pouco para concluir.")
+
+
 def modo(texto):
     return next((c for c in COMO if limpo(c) == limpo(texto)), texto)
 
@@ -253,6 +302,8 @@ def main():
     a.set_defaults(faz=cmd_anotar)
     f = s.add_parser("faltando", help="o que ficou pela metade")
     f.set_defaults(faz=cmd_faltando)
+    r = s.add_parser("placar", help="o que rendeu até aqui")
+    r.set_defaults(faz=cmd_placar)
     pedido = []
     for x in sys.argv[1:]:  # "-Bento" é nome a excluir da busca, não opção
         if pedido and re.fullmatch(r"--\w+", pedido[-1]) and re.match(r"-[^-]", x):
@@ -266,4 +317,6 @@ def main():
 
 
 if __name__ == "__main__":
+    from saida import acentos
+    acentos()
     main()

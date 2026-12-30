@@ -47,6 +47,7 @@
 <header class="topo" id="topo">
   <div class="titulo-p vd">
     <h1><button type="button" id="bInicio" title="Voltar para a árvore"><span>/*TITULO*/</span></button></h1>
+    <button type="button" id="bInteira" title="Voltar para a família inteira" aria-label="Voltar para a família inteira" hidden><svg class="ic" aria-hidden="true"><use href="#i-troca"/></svg><span>Família inteira</span></button>
     <a id="aOutra" hidden><svg class="ic" aria-hidden="true"><use href="#i-troca"/></svg><span></span></a>
   </div>
   <nav class="vistas vd" id="controles" aria-label="Jeito de ver">
@@ -110,6 +111,7 @@
 <div class="veu" id="veu" hidden></div>
 <div class="menu" id="menuMostrar" role="dialog" aria-label="Como mostrar" tabindex="-1" hidden>
   <h2>Como mostrar</h2>
+  <label class="linhaE linhaR" id="linhaRecorte" hidden><span>Quem aparece</span><select id="sRecorte"></select></label>
   <div class="ctl" id="ctlMenu" hidden></div>
   <button type="button" class="chave" id="bIrmaos" role="switch" aria-checked="true"><span>Irmãos</span><i aria-hidden="true"></i></button>
   <button type="button" class="chave" id="bPistas" role="switch" aria-checked="true"><span>Pistas<small>O que ainda é só possibilidade</small></span><i aria-hidden="true"></i></button>

@@ -1,9 +1,9 @@
 // Abre a página num navegador de verdade e confere se tudo funciona, na tela grande e no celular.
 //
-//   node testes/testa.mjs                 monta o exemplo (com e sem os nomes dos vivos) e testa os dois
+//   node testes/testa.mjs                 monta o exemplo (comum, --sem-vivos e --com-vivos) e testa os três
 //   node testes/testa.mjs pagina.html     testa uma página já montada
 //   node testes/testa.mjs --telas PASTA   também guarda fotos das telas
-//   node testes/testa.mjs --so exemplo-mesa   só uma parte: exemplo ou sem-vivos, mesa ou celular, e vistas, paginas, vivos, tamanhos ou tema (para rodar as partes ao mesmo tempo)
+//   node testes/testa.mjs --so exemplo-mesa   só uma parte: exemplo, sem-vivos ou com-vivos, mesa ou celular, e vistas, paginas, vivos, tamanhos, lados ou tema (para rodar as partes ao mesmo tempo)
 //   node testes/testa.mjs --http          abre por http://127.0.0.1 em vez do disco: um erro da página aparece com o nome e a linha, e não só como "Script error."
 //
 // Precisa do Playwright (npm install playwright). Se ele estiver em outra pasta, diga onde:
@@ -28,8 +28,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'arvore-')), vivosDe = {}; pro
 let paginas = args.map(a => path.resolve(a));
 if (!paginas.length) {
   // os nomes de quem está vivo: os marcados nos arquivos e os que o monta.py tratou como vivos, em qualquer profundidade
-  const nomes = new Set(), junta = x => { if (x.vivo) nomes.add(x.nome); for (const k of ['irmaos', 'pares', 'filhos', 'irmaos_e_filhos']) (x[k] || []).forEach(junta); };
-  for (const [a, k] of [['pessoas', 'pessoas'], ['parentes', 'parentes'], ['anotados', 'parentes']]) { const f = path.join(EXEMPLO, a + '.json'); if (fs.existsSync(f)) JSON.parse(fs.readFileSync(f, 'utf8'))[k].forEach(junta); }
+  const nomes = new Set(), junta = x => { if (x.vivo) for (const s of [x.nome, ...(x.outros_nomes || [])]) nomes.add(s); for (const k of ['irmaos', 'pares', 'filhos', 'irmaos_e_filhos', 'outro_lado']) (x[k] || []).forEach(junta); };
   const fotosDir = fs.existsSync(EXEMPLO_FOTOS) ? EXEMPLO_FOTOS : path.join(tmp, 'fotos');
   // o exemplo, mais o botão para uma segunda árvore, que é o caso com mais botões no alto
   const dados = path.join(tmp, 'dados'), fam = path.join(dados, 'familia.json'); fs.cpSync(EXEMPLO, dados, { recursive: true });
@@ -38,15 +37,22 @@ if (!paginas.length) {
   const muda = (a, f) => { const q = path.join(dados, a), d = JSON.parse(fs.readFileSync(q, 'utf8')); f(d); fs.writeFileSync(q, JSON.stringify(d)); };
   muda('lugares.json', d => d.lugares.push({ slug: 'salvador', nome: 'Salvador', regiao: 'Bahia', lat: -12.9714, lon: -38.5014, nota: null }));
   muda('pessoas.json', d => (d.pessoas.find(p => p.pos === 8).fatos ||= []).push({ ano: 1936, data: '02/05/1936', texto: 'Mora em Salvador.', lugar: 'salvador', docs: [] }));
+  // um meio-irmão com o outro lado dele, que abre a escolha "Família de...", e, da posição 1, o que só pode aparecer com --com-vivos
+  muda('pessoas.json', d => {
+    const um = d.pessoas.find(p => p.pos === 1), mae = d.pessoas.find(p => p.pos === 3), outro_lado = [{ pos: 2, nome: 'Hugo Cedro', sexo: 'M', vivo: true }, { pos: 4, nome: 'Abel Cedro', sexo: 'M', anos: '1925 a 1990', nota: 'Era ferreiro.' }, { pos: 5, nome: 'Rute Peroba', sexo: 'F', anos: '1930 a 2001' }];
+    (um.irmaos ||= []).push({ nome: 'Davi Sabiá Cedro', sexo: 'M', vivo: true, lado: 'mae', par: 'Hugo Cedro', outro_lado }); (mae.pares ||= []).push({ nome: 'Hugo Cedro', sexo: 'M', vivo: true });
+    Object.assign(um, { nasc: '12/05/1984, em Curitiba', anos: 'nasceu em 1984', outros_nomes: ['Beija-flor Inventada'], historia: ['Marina guarda as fotos da família.'] });
+  });
+  for (const [a, k] of [['pessoas', 'pessoas'], ['parentes', 'parentes'], ['anotados', 'parentes']]) { const f = path.join(dados, a + '.json'); if (fs.existsSync(f)) JSON.parse(fs.readFileSync(f, 'utf8'))[k].forEach(junta); }
   for (const f of ['outra.html', 'outra-sem-vivos.html']) fs.writeFileSync(path.join(tmp, f), '<title>outra</title>');
-  for (const [n, op] of [['exemplo', []], ['sem-vivos', ['--sem-vivos']]]) {
+  for (const [n, op] of [['exemplo', []], ['sem-vivos', ['--sem-vivos']], ['com-vivos', ['--com-vivos']]]) {
     const f = path.join(tmp, n + '.html'); execFileSync(process.env.PYTHON || 'python3', ['-B', path.join(FERRA, 'monta.py'), dados, fotosDir, f, ...op], { stdio: ['ignore', 'ignore', 'inherit'] });
     if (n === 'exemplo') { const d = JSON.parse(/<script type="application\/json" id="dados">([^]*?)<\/script>/.exec(fs.readFileSync(f, 'utf8'))[1]); [...d.pessoas, ...d.parentes].forEach(junta); }
     paginas.push(f); vivosDe[f] = nomes;
   }
 }
 
-if (/exemplo|sem-vivos/.test(so)) paginas = paginas.filter(p => so.includes(path.basename(p, '.html')));
+if (/exemplo|sem-vivos|com-vivos/.test(so)) paginas = paginas.filter(p => so.includes(path.basename(p, '.html')));
 const TELAS = [['mesa', 1440, 860], ['celular', 390, 844]].filter(t => !so || !/mesa|celular/.test(so) || so.includes(t[0])), MODOS = ['familia', 'leque', 'arvore', 'datas', 'mapa'];
 const PALCO = { familia: '#palcoFamilia', leque: '#svgLeque', arvore: '#svgArvore', datas: '#palcoDatas', mapa: '#palcoMapa' };
 let feitas = 0; const falhas = [];
@@ -58,10 +64,10 @@ const enderecoDe = arq => servidor ? `http://127.0.0.1:${servidor.address().port
 const pronta = async p => { for (let i = 0; i < 400; i++) { try { if (await p.evaluate(() => { try { return document.readyState === 'complete' && GENTE.size > 0 && !!estado.modo; } catch { return false; } })) return; } catch { /* ainda trocando de página */ } await p.waitForTimeout(50); } };
 const abre = async (p, arq) => { await p.goto(enderecoDe(arq)); await pronta(p); };
 
-const PARTES = ['vistas', 'paginas', 'vivos', 'tamanhos', 'tema'], soParte = so.replace(/exemplo|sem-vivos/g, ''), faz = q => !PARTES.some(x => soParte.includes(x)) || soParte.includes(q); // --so exemplo-mesa-vistas. "sem-vivos" é o nome da página, não a parte "vivos"
+const PARTES = ['vistas', 'paginas', 'vivos', 'tamanhos', 'lados', 'tema'], soParte = so.replace(/exemplo|sem-vivos|com-vivos/g, ''), faz = q => !PARTES.some(x => soParte.includes(x)) || soParte.includes(q); // --so exemplo-mesa-vistas. "sem-vivos" e "com-vivos" são nomes de página, não a parte "vivos"
 
 async function testa(b, arq, [tela, width, height]) {
-  if (!PARTES.slice(0, 4).some(faz)) return;
+  if (!PARTES.slice(0, 5).some(faz)) return;
   const onde = `${path.basename(arq, '.html')}, ${tela}`, cel = tela === 'celular';
   const c = await b.newContext({ viewport: { width, height }, isMobile: cel, hasTouch: cel, reducedMotion: 'reduce', offline: !servidor }), p = await c.newPage(), erros = [];
   p.on('pageerror', e => erros.push(e.message)); p.on('console', m => m.type() === 'error' && erros.push(m.text()));
@@ -188,7 +194,7 @@ async function testa(b, arq, [tela, width, height]) {
 
   // cada vista diz onde está cada pessoa, e é daí que sai o voo de uma para a outra. No mapa, nunca alguém vivo
   for (const m of MODOS) if (m !== 'mapa' || n.lugares.length) {
-    const r = await p.evaluate(async m => { modo(m); await new Promise(f => setTimeout(f, 400)); const l = [...atual().pontos()]; return { n: l.length, ruins: l.filter(([id, q]) => !noDe(id) || ![q.x, q.y, q.w, q.h].every(Number.isFinite) || q.w <= 0 || q.h <= 0 || q.x > innerWidth || q.y > innerHeight || q.x + q.w < 0 || q.y + q.h < 0 || m === 'mapa' && noDe(id).vivo).map(x => x[0]) }; }, m);
+    const r = await p.evaluate(async m => { modo(m); await new Promise(f => setTimeout(f, 400)); const l = [...atual().pontos()]; return { n: l.length, ruins: l.filter(([id, q]) => !noDe(id) || ![q.x, q.y, q.w, q.h].every(Number.isFinite) || q.w <= 0 || q.h <= 0 || q.x > innerWidth || q.y > innerHeight || q.x + q.w < 0 || q.y + q.h < 0 || m === 'mapa' && omite(noDe(id))).map(x => x[0]) }; }, m);
     ok(r.n && !r.ruins.length, `${m}: os lugares das pessoas para o voo: ${JSON.stringify(r)}`);
   }
 
@@ -330,6 +336,33 @@ async function testa(b, arq, [tela, width, height]) {
     return r;
   });
   ok(!dat.length, `datas: ${dat.slice(0, 5).join('; ')}`);
+  // quem só tem o resumo: a dúvida da data está nele. Nascimento, se é "cerca de", morte e limite da morte
+  const duvida = (await p.evaluate(() => ['cerca de 1859 a 1921', 'cerca de 1859, morreu antes de 1921', 'nasceu em 1859, morreu por volta de 1921', 'batizada por volta de 1859, morreu antes de 1921', 'batizada em 1859, morreu em 1921'].map((anos, i) => {
+    const v = datas.confere().vidaDaGente({ id: `teste${i}`, nome: 'Rita Teste', nivel: 'certo', anos }), a = t => t == null ? '-' : Math.floor(t); return [a(v.nasc), v.nascTipo === 'cerca', a(v.morte), a(v.alto)].join(' ');
+  }))).join(', ');
+  ok(duvida === '1859 true 1921 -, 1859 true - 1921, 1859 false 1921 -, 1859 true - 1921, - false 1921 -', `datas: o resumo do irmão foi lido errado: ${duvida}`);
+  // morte com "antes de", "entre" ou "depois de" e o ano preenchido é um limite, e não a morte certa
+  const limMorte = await p.evaluate(() => {
+    const { vidaDe, frase } = datas.confere(), a = t => t == null ? '-' : Math.floor(t), l = [], ditos = [];
+    for (const [i, [ano, texto]] of [[1921, 'antes de 1921'], [1921, 'foi sepultada antes de 1921'], [1921, 'entre 1910 e 1921'], [1915, 'depois de 1915'], [1921, '1921']].entries()) {
+      const pos = 999901 + i; PES.set(pos, { pos, nome: 'Simão Teste', nasc: { ano: 1859, texto: '1859' }, morte: { ano, texto } }); try { const v = vidaDe(pos); l.push([a(v.morte), a(v.baixo), a(v.alto)].join(' ')); ditos.push(frase(v, false)); } finally { PES.delete(pos); }
+    }
+    return { l: l.join(', '), ditos };
+  });
+  ok(limMorte.l === '- - 1921, - - 1921, - 1910 1921, - 1915 -, 1921 - -', `datas: morte com limite foi lida errado: ${limMorte.l}`);
+  ok(/1921 já tinha morrido/.test(limMorte.ditos[0]) && /1910/.test(limMorte.ditos[2]) && /1921/.test(limMorte.ditos[2]) && /1915/.test(limMorte.ditos[3]), `datas: a frase não diz o limite da morte: ${limMorte.ditos.join(' | ')}`);
+  // com --com-vivos, quem está vivo tem a ficha inteira e conta como vivo hoje. Com "Esconder vivos", volta a ter só o nome trocado e a família
+  if (await p.evaluate(() => !!FAM.com_vivos)) {
+    const inteira = await p.evaluate(() => {
+      const { vidaDe, noAno, vidaDaGente } = datas.confere(), hoje = new Date().getFullYear(), v = [...VIVOS], r = [], olha = () => { abrePessoa(1); const t = painel.innerText; fechaPainel(); return t; };
+      if (!v.length || !v.every(q => noAno(vidaDe(q), hoje) === 'certo')) r.push('quem vive não conta como vivo hoje'); if (Math.floor(vidaDe(1).nasc) !== 1984 || noAno(vidaDe(1), 1983) || noAno(vidaDe(1), 1990) !== 'certo') r.push('a vida não começa no nascimento');
+      if (!/1984/.test(olha()) || !/guarda as fotos/.test(olha()) || anosDe('p1') !== 'nasceu em 1984') r.push('a ficha não tem os dados'); if (![...GENTE.values()].filter(n => n.vivo && !n.semNoticia).every(n => noAno(vidaDaGente(n), hoje) === 'certo')) r.push('parente vivo não conta hoje');
+      $('#bVivos').click(); if (/1984|guarda as fotos|Beija-flor/.test(olha()) || anosDe('p1') !== 'viva' || noDe('p1').nasc || !vidaDe(1).vivo || docsDe(1).length) r.push('com os vivos escondidos, os dados continuam na tela'); $('#bVivos').click(); return r;
+    }); ok(!inteira.length, `com-vivos: ${inteira}`);
+  }
+  // o país escrito em "nasc" manda no lugar: a Pomerânia, hoje, é na Polônia
+  const pais = await p.evaluate(() => { const x = [...GENTE.values()].find(x => x.pos > 3 && !x.vivo && !x.mesmo && x.nivel !== 'pista' && !x.origem && !(PES.get(x.pos).fatos || []).some(f => /^(?:Nasce|É batizad)/.test(f.texto))), era = x.nasc, d = n => { x.nasc = n; document.dispatchEvent(new Event('gente')); return origemDe(x.id)?.codigo; }, r = [d({ texto: '1844, em Trento, Itália' }), d({ texto: '1830, em Pomerânia', pais: 'Polônia' }), d({ texto: '1830, no Recife', pais: 'Portugal' })]; x.nasc = era; document.dispatchEvent(new Event('gente')); return r.join(); });
+  ok(pais === 'IT,PL,PT', `país de nascimento: ${pais}`);
 
   // Mapa: a bandeira traz o mesmo número do Resumo, os estados e os países de fora aparecem ao abrir, e trocar a bandeira não tira o Brasil da tela
   if (n.lugares.length) {
@@ -339,7 +372,7 @@ async function testa(b, arq, [tela, width, height]) {
       const L = areaLivre(innerWidth, innerHeight), rodas = $$('#palcoMapa .mRoda').filter(e => s.estados.some(x => x.nome === e.dataset.r)).map(e => [e.dataset.r, e.getBoundingClientRect()]); if (s.estados.some(x => x.codigo !== 'BR') && !rodas.length) r.push('nenhum estado no mapa'); for (const [q, b] of rodas) if (b.width && (b.left < L.l - 2 || b.right > L.r + 2 || b.top < L.t - 2 || b.bottom > L.b + 2)) r.push(`${q} fica fora da tela ao abrir`);
       for (const x of s.paises) { const e = $(`#palcoMapa .mBe[data-r="${CSS.escape(x.nome)}"]`); if (e && (e.inert || !e.offsetWidth)) r.push(`${x.nome} não aparece na beira do mapa`); }
       const antes = [M.x, M.y], era = estado.origem; estado.origem = 'bolinha'; refaz(); await espera(250); if (Math.hypot(M.x - antes[0], M.y - antes[1]) > 40) r.push('trocar a bandeira tirou o mapa do lugar'); estado.origem = era; refaz();
-      const v = [...PES.values()].find(x => x.vivo && !x.sem_noticia)?.pos; if (v) { abrePessoa(v); await espera(200); if (/não tem lugar nos papéis/.test($('#palcoMapa').textContent)) r.push('de quem está vivo, o mapa diz que não tem lugar'); fechaPainel(); } return r;
+      const v = [...PES.values()].find(x => x.vivo && !x.sem_noticia)?.pos; if (v && oculto(v)) { abrePessoa(v); await espera(200); if (/não tem lugar nos papéis/.test($('#palcoMapa').textContent)) r.push('de quem está vivo, o mapa diz que não tem lugar'); fechaPainel(); } return r;
     });
     ok(!map.length, `mapa: ${map.slice(0, 5).join('; ')}`);
   }
@@ -611,6 +644,23 @@ async function testa(b, arq, [tela, width, height]) {
   }
 
   }
+  if (faz('lados')) {
+  // um lado só, ou a família de um meio-irmão: a árvore troca, o título muda, nada passa da tela, e depois volta a família inteira
+  await p.evaluate(() => { localStorage.clear(); }); await abre(p, arq); await esp(500); await poeNomes();
+  const inteiro = await p.evaluate(() => ({ lados: RECORTES, tit: $('#bInicio').textContent, n: PES.size, op: $$('#sRecorte option').length })), escolhe = async r => { await p.evaluate(() => { menu.aberto || $('#bMostrar').click(); }); await esp(350); await Promise.all([p.waitForNavigation({ timeout: 15000 }).catch(() => {}), p.selectOption('#sRecorte', r)]); await pronta(p); await esp(700); await poeNomes(); };
+  ok(inteiro.op === (inteiro.lados.length ? inteiro.lados.length + 1 : 0), 'a escolha de quem aparece não tem todas as opções'); if (vivosDe[arq]) ok(inteiro.lados.join() === '2,3,i1', `as escolhas são ${inteiro.lados}`);
+  for (const r of inteiro.lados) {
+    await escolhe(r); const v = await p.evaluate(() => ({ r: RECORTE, sel: $('#sRecorte').value, tit: $('#bInicio').textContent, doc: document.title, volta: !!$('#bInteira').offsetWidth, n: PES.size, perto: filhosDe('p1').length + irmaosDo('p1').length, outro: [...PES.values()].some(x => !INTEIRA.pessoas.some(y => y.nome === x.nome)), anota: !!adicionar || $$('#bMais').some(b => b.offsetWidth) }));
+    ok(v.r === r && v.sel === r && v.volta, `escolha ${r}: não ficou guardada, ou não há como voltar: ${JSON.stringify(v)}`); ok(v.n > 1 && v.perto > 0 && (r[0] === 'i' ? v.outro || n.sem : v.n < inteiro.n && !v.outro), `escolha ${r}: não trouxe as pessoas certas: ${JSON.stringify(v)}`);
+    ok(v.tit && v.tit !== inteiro.tit && v.doc === v.tit, `escolha ${r}: o título não mudou`); ok(!v.anota, `escolha ${r}: dá para anotar alguém com o endereço errado`);
+    const soltos = await p.evaluate(() => [...GENTE.values()].filter(x => !x.mesmo && caminhoAte(x.id).length === 0).map(x => x.id)); ok(!soltos.length, `escolha ${r}: gente sem ligação com ninguém: ${soltos.slice(0, 5)}`);
+    for (const m of MODOS) { await p.evaluate(m => modo(m), m); await esp(350); await cabe(`escolha ${r}, ${m}`); const e = await encosta(); ok(!e.length, `escolha ${r}, ${m}: ${e}`); ok(await p.evaluate(m => atual().pontos().size > (m === 'mapa' ? -1 : 0), m), `escolha ${r}: a vista ${m} ficou vazia`); } await foto('escolha-' + r);
+    const ruins = await p.evaluate(async () => { const r = []; for (const x of GENTE.values()) if (!x.mesmo) { abreGente(x.id); if (painel.hidden || !$('h2', painel)?.textContent.includes(nomeDe(x.id))) r.push(x.id); } fechaPainel(); return r; }); ok(!ruins.length, `escolha ${r}: fichas que não abriram: ${ruins.slice(0, 5)}`);
+    for (const a of await p.evaluate(() => $$('#abas [data-aba]').filter(b => !b.hidden && b.dataset.aba !== 'arvore').map(b => b.dataset.aba))) { await p.evaluate(a => aba(a), a); await esp(150); ok(await paginaAberta(a), `escolha ${r}: a página ${a} ficou vazia`); } await p.evaluate(() => aba('arvore'));
+    if (!n.sem) { const t = await p.evaluate(async () => { const e = ms => new Promise(f => setTimeout(f, ms)), l = new Set(); $('#bVivos').click(); await e(250); const ve = () => testaVivos([document.title, document.body.innerText, ...$$('#sRecorte option, svg text, svg title').map(o => o.textContent), ...$$('[aria-label],[title]').flatMap(o => [o.getAttribute('aria-label'), o.title])].join(' ')).forEach(x => l.add(x)); for (const m of MODOS) { modo(m); await e(250); ve(); } for (const a of ['documentos', 'tempo', 'duvidas', 'resumo']) { aba(a); await e(150); ve(); } aba('arvore'); $('#bVivos').click(); await e(150); return [...l]; }); ok(!t.length, `escolha ${r}: nome de gente viva à mostra com os vivos escondidos: ${t}`); }
+  }
+  if (inteiro.lados.length) { await Promise.all([p.waitForNavigation({ timeout: 15000 }).catch(() => {}), p.click('#bInteira')]); await pronta(p); await esp(500); ok(await p.evaluate(n => !RECORTE && PES.size === n && !$('#bInteira').offsetWidth, inteiro.n), 'não voltou para a família inteira'); await poeNomes(); }
+  }
   if (faz('tamanhos')) {
   // a janela muda de tamanho sem quebrar
   for (const [w, h] of [[1100, 700], [768, 1024], [360, 640], [844, 390], [width, height]]) {
@@ -719,8 +769,21 @@ async function testaTema(b, arq, [tela, width, height]) {
   ok(!erros.length, `erros no console: ${erros.slice(0, 4).join(' | ')}`); await c.close();
 }
 
+/* Primos que casaram: o irmão de um antepassado também é antepassado. "Abrir tudo" não pode desenhar ninguém duas vezes, com "mesmo_que" escrito ou achado sozinho */
+async function testaPrimos(b, marcado) {
+  const pasta = path.join(tmp, 'primos' + marcado), arq = pasta + '.html', onde = `primos que casaram${marcado ? '' : ', sem mesmo_que'}`, ok = (cond, oque) => { feitas++; if (!cond) falhas.push(`${onde}: ${oque}`); }; fs.mkdirSync(pasta, { recursive: true });
+  const x = (pos, nome, anos, o = {}) => ({ pos, nome, sexo: pos % 2 ? 'F' : 'M', anos, nivel: 'certo', ...o }), F = ['Tomé Buriti', '1850 a 1920'], M = ['Clara Angico', '1855 a 1930'], pessoas = [x(1, 'Rita Buriti', '1930 a 1999'), x(2, 'Bento Buriti', '1900 a 1970'), x(3, 'Joana Buriti', '1904 a 1980'), x(4, 'Raul Buriti', '1875 a 1940', { irmaos: [{ nome: 'Lia Buriti', sexo: 'F', anos: '1880 a 1950', filhos: [{ nome: 'Davi Buriti', sexo: 'M', anos: '1905 a 1960' }] }] }), x(5, 'Ana Imbuia', '1879 a 1950'), x(6, 'Hugo Buriti', '1878 a 1944'), x(7, 'Dora Cedro', '1880 a 1951'),
+    x(8, ...F), x(9, ...M), x(12, ...F, marcado ? { mesmo_que: 8 } : {}), x(13, ...M, marcado ? { mesmo_que: 9 } : {}), x(16, 'Abel Buriti', '1820 a 1880'), ...(marcado ? [] : [x(24, 'Abel Buriti', '1820 a 1880')])];
+  for (const [n, d] of [['pessoas', { pessoas }], ['familia', { titulo: 'Família Buriti' }], ['documentos', { documentos: [] }], ['lugares', { lugares: [] }]]) fs.writeFileSync(path.join(pasta, n + '.json'), JSON.stringify(d));
+  execFileSync(process.env.PYTHON || 'python3', ['-B', path.join(FERRA, 'monta.py'), pasta, path.join(pasta, 'fotos'), arq], { stdio: ['ignore', 'ignore', 'inherit'] }); paginas.push(arq);
+  const c = await b.newContext({ viewport: { width: 1440, height: 860 }, reducedMotion: 'reduce', offline: !servidor }), p = await c.newPage(); await abre(p, arq); await p.waitForTimeout(500);
+  const r = await p.evaluate(async () => { modo('arvore'); await new Promise(f => setTimeout(f, 500)); $('#aAbrir').click(); await new Promise(f => setTimeout(f, 1200)); const l = [...$$('#svgArvore .cel:not(.vaga)').map(e => +e.dataset.pos).filter(q => !ePonteiro(q)).map(q => 'p' + q), ...$$('#svgArvore .deLado').map(e => noDe(e.dataset.irm).id)]; return { n: l.length, dois: l.filter((q, i) => l.indexOf(q) !== i), pont: [...PES.keys()].filter(ePonteiro), gente: [...GENTE.values()].filter(x => !x.mesmo).length }; });
+  ok(!r.dois.length && r.n === r.gente, `"Abrir tudo" repetiu ou perdeu gente: ${JSON.stringify(r)}`); ok(r.pont.join() === (marcado ? '12,13' : '12,13,24'), `os atalhos são ${r.pont}`); await c.close();
+}
+
 const b = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) });
-try { await Promise.all(paginas.flatMap(a => TELAS.flatMap(t => [testa, testaTema].map(f => f(b, a, t).catch(e => falhas.push(`${path.basename(a)}, ${t[0]}: parou: ${e.message.split('\n')[0]}`)))))); }
+const quais = [...paginas]; // testaPrimos põe mais páginas na lista
+try { await Promise.all([...(!args.length && !so ? [testaPrimos(b, 1), testaPrimos(b, 0)] : []), ...quais.flatMap(a => TELAS.flatMap(t => [testa, testaTema].map(f => f(b, a, t).catch(e => falhas.push(`${path.basename(a)}, ${t[0]}: parou: ${e.message.split('\n')[0]}`)))))]); }
 finally { await b.close(); if (servidor) servidor.close(); }
 console.log(`${feitas} conferências em ${paginas.length} página(s) e ${TELAS.length} telas. Falhas: ${falhas.length}.`);
 falhas.forEach(f => console.log(' falhou:', f));

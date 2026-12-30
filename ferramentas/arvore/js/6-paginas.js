@@ -10,7 +10,7 @@ const decada = a => Math.floor(a / 10) * 10;
 /* ==================== Peças das páginas ==================== */
 const pagina = (() => {
   const cabeca = (t, s, mais = '') => `<header class="pgC"><h2>${t}</h2>${s ? `<p>${s}</p>` : ''}${mais}</header>`;
-  const pessoa = (pos, extra = '') => `<button type="button" class="pgP t${ramo(pos)}" data-abre="${pos}">${pos > 1 && !VIVOS.has(pos) ? selo(nivel(pos), ramo(pos)) : '<i class="ponto"></i>'}<span><b>${T(nome(pos))}</b>${extra ? `<small>${extra}</small>` : ''}</span></button>`;
+  const pessoa = (pos, extra = '') => `<button type="button" class="pgP t${ramo(pos)}" data-abre="${pos}">${pos > 1 && !oculto(pos) ? selo(nivel(pos), ramo(pos)) : '<i class="ponto"></i>'}<span><b>${T(nome(pos))}</b>${extra ? `<small>${extra}</small>` : ''}</span></button>`;
   const elo = (slug, txt) => DOCS.has(slug) ? `<a href="#" class="lk" data-doc="${esc(slug)}">${txt}</a>` : txt;
   const ramos = (at, qual) => RAMOS_SIM.length < 2 ? '' : `<button type="button" class="pil" data-fr="0" data-q="${qual}" aria-pressed="${!at}">Todos</button>${RAMOS_SIM.map(r => `<button type="button" class="pil t${r}" data-fr="${r}" data-q="${qual}" aria-pressed="${at === r}"><i></i><span>${esc(RAMOS[r].nome)}</span></button>`).join('')}`;
 
@@ -265,7 +265,7 @@ function eventos() {
   for (const d of DOCS.values()) if (d.ano) ev.push({ ano: d.ano, data: d.data, doc: d, titulo: d.titulo, gente: [...new Set((d.papeis || []).map(x => x.pos))].filter(q => PES.has(q) && !FORA.has(q) && !acimaDePonteiro(q)), lugar: d.lugar });
   const vistos = new Map();
   for (const p of D.pessoas) {
-    if (VIVOS.has(p.pos) || ePonteiro(p.pos) || acimaDePonteiro(p.pos)) continue;
+    if (oculto(p.pos) || ePonteiro(p.pos) || acimaDePonteiro(p.pos)) continue;
     const temDoc = (ano, r) => [...DOCS.values()].some(d => d.ano === ano && (d.papeis || []).some(x => x.pos === p.pos && r.test(x.papel)));
     for (const f of p.fatos || []) if (f.ano && !(f.docs || []).some(k => DOCS.has(k))) {
       const k = [f.ano, f.texto, VIDA.test(f.texto) || CASOU.test(f.texto) ? p.pos : ''].join('|'); let e = vistos.get(k); // nascer, casar e morrer é de cada um; o resto pode ser o mesmo fato em duas fichas
@@ -350,9 +350,9 @@ function listaDuvidas() {
   const it = [];
   for (const [f] of PES) {
     if (ePista(f) || ePonteiro(f) || acimaDePonteiro(f)) continue;
-    const ps = [2 * f, 2 * f + 1].filter(q => PES.has(q) && !VIVOS.has(q) && !firme(q)); if (!ps.length) continue;
+    const ps = [2 * f, 2 * f + 1].filter(q => PES.has(q) && !oculto(q) && !firme(q)); if (!ps.length) continue;
     const pista = ps.some(ePista), dep = ps.filter(q => !ePista(q)).reduce((a, q) => a + 1 + pendurados(q), 0);
-    it.push({ f, ps, pista, dep, peso: pista ? 4.5 : VIVOS.has(f) ? dep / 20 : dep });
+    it.push({ f, ps, pista, dep, peso: pista ? 4.5 : oculto(f) ? dep / 20 : dep });
   }
   return it.sort((a, b) => b.peso - a.peso || ger(a.f) - ger(b.f) || a.f - b.f);
 }
@@ -367,12 +367,12 @@ PAGINAS.duvidas = (() => {
   }
   /* Certos para a família, mas sem o papel: juntos por quem tem o mesmo papel a procurar */
   function semPapel() {
-    const l = [...PES.keys()].filter(q => !VIVOS.has(q) && !acimaDePonteiro(q) && !FORA.has(q) && nivel(q) === 'certo' && passoDe(q).falta).sort((a, b) => a - b), g = new Map();
+    const l = [...PES.keys()].filter(q => !oculto(q) && !acimaDePonteiro(q) && !FORA.has(q) && nivel(q) === 'certo' && passoDe(q).falta).sort((a, b) => a - b), g = new Map();
     for (const q of l) { const k = passoDe(q).falta; if (!g.has(k)) g.set(k, []); g.get(k).push(q); } return { l, g };
   }
   /* O recado que se manda para um parente: diz a pergunta, o que já se acha e o que ajuda */
   function recadoDe(x) {
-    const p = PES.get(x.f), a = VIVOS.has(x.f) ? '' : p.anos, q = perguntaCrua(x), l = x.ps.map(semTitulo);
+    const p = PES.get(x.f), a = oculto(x.f) ? '' : p.anos, q = perguntaCrua(x), l = x.ps.map(semTitulo);
     return troca(`Oi! Estou juntando a história da nossa família e parei nesta pergunta:\n\n*${q}*${a ? `\n(${a})` : ''}\n\n${x.ps.length > 1 ? 'Podem ser' : 'Pode ser'} ${junta(l)}, mas ainda falta confirmar.\n\nVocê lembra de um nome, um apelido, uma cidade? Tem alguma foto, santinho ou certidão guardada? Qualquer pedaço já ajuda.`);
   }
   const recadoPapel = l => troca(`Oi! Estou juntando os papéis da nossa família. Você tem guardada alguma certidão, foto ou carta destas pessoas?\n\n${l.slice(0, 14).map(q => `- ${semTitulo(q)}`).join('\n')}\n\nPode ser foto de celular mesmo. Obrigado!`);

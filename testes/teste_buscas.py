@@ -76,6 +76,24 @@ class Diario(unittest.TestCase):
         self.anotar()
         self.assertIn("Nada pela metade", self.roda("faltando"))
 
+    def test_codigo_de_erro_do_site_nao_e_busca_feita(self):
+        for i, recusa in enumerate(("429", "429, uso passou da licença do site", "deu 503", "HTTP 403")):
+            self.anotar(onde=f"filme 481000{i}", como="busca", li="", resultado=recusa)
+        self.assertIn("O SITE FALHOU: REFAZER: 4", self.roda("faltando"))
+        for i, achou in enumerate(("429 resultados, nenhum é ele", "403 fichas", "achei na página 429")):
+            self.anotar(onde=f"filme 482000{i}", como="busca", li="", resultado=achou)
+        self.assertIn("O SITE FALHOU: REFAZER: 4", self.roda("faltando"), "número de fichas ou de página não é erro")
+
+    def test_recado_de_falha_do_site_nao_e_busca_feita(self):
+        recados = ("Faça sua busca novamente", "sessão vencida", "a sessão expirou", "tente novamente mais tarde", "tempo esgotado",
+                   "o site bloqueou a busca", "acesso bloqueado", "o site caiu no meio", "pediu captcha", "não respondeu", "não funcionou", "em manutenção")
+        for i, recado in enumerate(recados):
+            self.anotar(onde=f"filme {4830000 + i}", como="busca", li="", resultado=recado)
+        self.assertIn(f"O SITE FALHOU: REFAZER: {len(recados)}", self.roda("faltando"))
+        # Imagem trancada não é falha do site: não adianta refazer de casa
+        self.anotar(onde="filme 4840000", como="índice", li="", resultado="achei a ficha, imagem bloqueada")
+        self.assertIn(f"O SITE FALHOU: REFAZER: {len(recados)}", self.roda("faltando"))
+
     def test_planilha_que_trocou_o_separador_ou_as_letras(self):
         self.anotar()
         original = self.diario.read_text("utf-8-sig")
@@ -133,6 +151,20 @@ class Diario(unittest.TestCase):
         self.assertIn("Fechou", self.anotar(onde="FamilySearch, filme 4900000", li="imagens 11 a 20"))
         self.assertIn("Nada pela metade", self.roda("faltando"))
 
+    def test_mesma_busca_em_outro_lugar_nao_fecha_a_primeira(self):
+        solta = dict(onde="FamilySearch", como="busca", li="")
+        self.anotar(**solta)
+        self.assertNotIn("Fechou", self.anotar(**solta, lugar="Vila do Cedro", resultado="achei o batismo"))
+        self.assertIn("ZERO SEM TESTE: 1", self.roda("faltando"))
+        self.assertIn("2 busca(s)", self.roda("placar"))
+        self.assertIn("Fechou", self.anotar(**solta, lugar="Villa do Ipê, BA", teste="Rita Curió"))
+        self.assertIn("Nada pela metade", self.roda("faltando"))
+
+    def test_numero_do_filme_vale_mais_que_o_lugar(self):
+        self.anotar(li="imagens 1 a 30", falta="31 a 50")
+        self.assertIn("Fechou", self.anotar(lugar="Matriz de Santa Rita", li="imagens 31 a 50"))
+        self.assertIn("Nada pela metade", self.roda("faltando"))
+
     def test_dia_retroativo_nao_reabre_busca_mais_recente(self):
         self.anotar(dia="2026-12-20", li="imagens 1 a 50")
         self.anotar(dia="2026-12-10", li="imagens 1 a 20", falta="21 a 50")
@@ -140,6 +172,26 @@ class Diario(unittest.TestCase):
         # Mesmo se o Excel regravar em DD/MM/AAAA, novembro não vence dezembro
         self.anotar(dia="27/11/2026", li="imagens 1 a 20", falta="21 a 50")
         self.assertIn("Nada pela metade", self.roda("faltando"))
+
+    def test_placar_conta_o_que_rendeu(self):
+        self.assertIn("Nenhuma busca anotada", self.roda("placar"))
+        self.anotar(onde="FamilySearch, filme 4700001", resultado="achei o casamento, com os pais")
+        self.anotar(onde="FamilySearch, filme 4700002")
+        self.anotar(onde="FamilySearch, filme 4700003", como="busca", li="", resultado="zero")
+        self.anotar(onde="Hemeroteca", como="busca", li="", resultado="o site deu erro")
+        saida = self.roda("placar")
+        self.assertIn("4 busca(s)", saida)
+        self.assertIn("imagem: achou em 1 de 2\n", saida)
+        self.assertIn("busca: achou em 0 de 1; zeros sem teste: 1; o site falhou: 1", saida)
+        self.assertIn("familysearch: achou em 1 de 3; zeros sem teste: 1", saida)
+        self.assertIn("hemeroteca: nenhuma terminou; o site falhou: 1", saida)
+        self.assertLess(saida.index("imagem:"), saida.index("busca:"), "o que mais rende vem primeiro")
+
+    def test_placar_vale_a_ultima_anotacao(self):
+        self.anotar(li="imagens 1 a 30", falta="31 a 50")
+        self.assertIn("imagem: achou em 0 de 1", self.roda("placar"))
+        self.anotar(li="imagens 31 a 50", resultado="achei na imagem 44")
+        self.assertIn("imagem: achou em 1 de 1", self.roda("placar"), "a mesma busca não conta duas vezes")
 
 
 if __name__ == "__main__":

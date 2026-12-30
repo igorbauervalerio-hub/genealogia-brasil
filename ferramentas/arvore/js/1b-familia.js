@@ -9,6 +9,7 @@
    semNoticia: ninguém disse que vive, só não se achou a morte. Vem com vivo: true, para ficar protegido, mas a página não diz que está vivo.
    casados: há notícia do casamento. Sem ela, só se sabe que tiveram filhos.
    fichaDe(id): a ficha como está no arquivo, com tudo que ela tem. De quem está vivo vem vazia.
+   Montada com --com-vivos, a página também tem as datas, a nota e os papéis de quem está vivo. Com "Esconder vivos" ligado, eles voltam a vir vazios (omite, em js/1-base.js).
 
    Anotar na página: religa(lista) recebe a lista inteira de quem foi anotado, no formato de dados/parentes.json, e refaz tudo.
    Quem desenha ouve document.addEventListener('gente', ...). refDe(id) dá o endereço que se escreve no arquivo, e achaRef(texto) faz o contrário. */
@@ -32,9 +33,10 @@ const { noDe, nomeDe, anosDe, paisDe, unioesDe, filhosDe, irmaosDo, relacaoCom, 
   let ligas, uni;
   function poe(id, x, r) {
     if (x.mesmo_que && !ePos(id)) { igual.set(id, typeof x.mesmo_que === 'number' ? 'p' + x.mesmo_que : x.mesmo_que); return; }
-    crus.set(id, x); const viva = !!x.vivo, d = k => viva ? null : x[k] ?? null; // de quem está vivo, só nome, sexo e lugar na família
-    GENTE.set(id, { id, pos: ePos(id) ? +id.slice(1) : null, nome: x.nome, sexo: x.sexo || null, vivo: viva, semNoticia: viva && !!x.sem_noticia, anos: d('anos'), nivel: eNivel(x.nivel) ? x.nivel : 'certo', nasc: d('nasc'), morte: d('morte'), nota: d('nota'),
-      por_que: d('por_que'), docs: viva ? [] : x.docs || [], ramo: r, novo: !!x.novo, pais: [], soltos: [], mesmo: null, unioes: [] });
+    crus.set(id, x); const viva = !!x.vivo;
+    const no = { id, pos: ePos(id) ? +id.slice(1) : null, nome: x.nome, sexo: x.sexo || null, vivo: viva, semNoticia: viva && !!x.sem_noticia, nivel: eNivel(x.nivel) ? x.nivel : 'certo', ramo: r, novo: !!x.novo, pais: [], soltos: [], mesmo: null, unioes: [] };
+    for (const k of ['anos', 'nasc', 'morte', 'nota', 'por_que', 'docs']) { let v = x[k] ?? null; Object.defineProperty(no, k, { enumerable: true, get: () => k === 'docs' ? !omite(no) && v || [] : omite(no) ? null : v, set: y => { v = y; } }); } // de quem está vivo, só nome, sexo e lugar na família
+    GENTE.set(id, no);
   }
   const casa = (a, b, info = {}) => { if (a !== b) ligas.push([a, b, info]); };
   function desce(id, x, r, com) { // pares, filhos e irmãos escritos dentro de uma ficha
@@ -54,7 +56,7 @@ const { noDe, nomeDe, anosDe, paisDe, unioesDe, filhosDe, irmaosDo, relacaoCom, 
   }
 
   function casamentoDe(a, b) { // ano e frase: do campo casamento, ou do fato "Casa com ..."
-    const p = PES.get(a.pos); if (!p || a.vivo || b.vivo) return null;
+    const p = PES.get(a.pos); if (!p || (a.vivo || b.vivo) && !FAM.com_vivos) return null;
     if (p.casamento && b.pos === (a.pos ^ 1)) return p.casamento;
     const nm = som(b.nome.split(' ')[0]);
     return (p.fatos || []).filter(f => { const m = /\bcasa(?:-se)?\b([^.;]*?)\bcom\s+(?:[oa]\s+)?(?:d(?:ona|\.)\s+)?([^\s,.;]+)/i.exec(f.texto); return m && som(m[2]) === nm; })
@@ -91,7 +93,7 @@ const { noDe, nomeDe, anosDe, paisDe, unioesDe, filhosDe, irmaosDo, relacaoCom, 
     for (const n of GENTE.values()) { n.pais.sort((a, b) => (GENTE.get(a).sexo === 'F') - (GENTE.get(b).sexo === 'F')); if (n.pais.length) soma(casal(...n.pais).filhos, n.id); }
     for (const [x, y, info] of ligas) {
       const a = GENTE.get(C(x)), b = GENTE.get(C(y)); if (!a || !b || a === b) continue;
-      const u = casal(a.id, b.id), viva = a.vivo || b.vivo; if (info.ordem) u.ordem[a.id] = info.ordem;
+      const u = casal(a.id, b.id), viva = (a.vivo || b.vivo) && !FAM.com_vivos; if (info.ordem) u.ordem[a.id] = info.ordem;
       if (eNivel(info.nivel)) u.nivel = info.nivel; u.casados ||= !!info.casados;
       if (!viva) for (const k of ['ano', 'texto', 'data', 'lugar']) u[k] ??= info[k];
     }
@@ -105,7 +107,10 @@ const { noDe, nomeDe, anosDe, paisDe, unioesDe, filhosDe, irmaosDo, relacaoCom, 
     for (const n of GENTE.values()) { // do primeiro casamento ao último. Filhos sem o outro pai ou mãe ficam no fim.
       const l = n.unioes.filter(x => x.par).sort((x, y) => x.u.quando - y.u.quando), dita = l.filter(x => x.u.ordem[n.id]).sort((x, y) => x.u.ordem[n.id] - y.u.ordem[n.id]), livre = l.filter(x => !x.u.ordem[n.id]);
       for (const x of dita) livre.splice(x.u.ordem[n.id] - 1, 0, x);
-      n.unioes = [...livre, ...n.unioes.filter(x => !x.par)].map(({ u, par }, i) => ({ par, ordem: par ? i + 1 : null, ano: u.ano ?? null, texto: u.texto ?? null, data: u.data ?? null, lugar: u.lugar ?? null, nivel: u.nivel, casados: !!u.casados, filhos: u.filhos }));
+      n.unioes = [...livre, ...n.unioes.filter(x => !x.par)].map(({ u, par }, i) => {
+        const r = { par, ordem: par ? i + 1 : null, nivel: u.nivel, casados: !!u.casados, filhos: u.filhos };
+        for (const k of ['ano', 'texto', 'data', 'lugar']) Object.defineProperty(r, k, { enumerable: true, get: () => omite(n) || omite(GENTE.get(par)) ? null : u[k] ?? null }); return r;
+      });
     }
   }
 
@@ -153,8 +158,8 @@ const { noDe, nomeDe, anosDe, paisDe, unioesDe, filhosDe, irmaosDo, relacaoCom, 
       for (const n of [GENTE.get('n:' + s), ...[...GENTE.values()].filter(y => y.id.startsWith(`n:${s}/`))]) {
         if (!geracao.has(n.id)) { GENTE.delete(n.id); continue; } // não se liga a ninguém
         const viva = pareceVivo(n.id === 'n:' + s ? x : n, geracao.get(n.id), n);
-        if (viva) Object.assign(n, { vivo: true, semNoticia: viva === 'talvez', anos: null, nasc: null, morte: null, nota: null, por_que: null, docs: [] });
-        else if (!n.anos) { const a = n.nasc?.ano, b = n.morte?.ano; n.anos = a && b ? `${a} a ${b}` : a ? `nasceu em ${a}` : b ? `morreu em ${b}` : null; }
+        if (viva) Object.assign(n, { vivo: true, semNoticia: viva === 'talvez' });
+        if (!n.anos && !omite(n)) { const a = n.nasc?.ano, b = n.morte?.ano; n.anos = a && b ? `${a} a ${b}` : a ? `nasceu em ${a}` : b ? `morreu em ${b}` : null; }
       }
     }
     geracao.clear();
@@ -167,9 +172,9 @@ const { noDe, nomeDe, anosDe, paisDe, unioesDe, filhosDe, irmaosDo, relacaoCom, 
 
   /* ---------- perguntas ---------- */
   const noDe = id => GENTE.get(C(typeof id === 'number' ? 'p' + id : id));
-  const fichaDe = id => { const n = noDe(id); return n && !n.vivo && crus.get(n.id) || {}; };
+  const fichaDe = id => { const n = noDe(id); return n && !omite(n) && crus.get(n.id) || {}; };
   const nomeDe = id => { const n = noDe(id); return !n ? '' : n.vivo && estado.esconder ? ESCONDIDO : n.pos ? nome(n.pos) : aspas(n.nome); };
-  const anosDe = id => { const n = noDe(id); return !n ? '' : n.semNoticia ? SEM_NOTICIA : n.vivo ? (n.sexo === 'F' ? 'viva' : 'vivo') : n.anos || ''; };
+  const anosDe = id => { const n = noDe(id); return !n ? '' : n.anos || (n.semNoticia ? SEM_NOTICIA : n.vivo ? (n.sexo === 'F' ? 'viva' : 'vivo') : ''); };
   const paisDe = id => noDe(id)?.pais || [], unioesDe = id => noDe(id)?.unioes || [], filhosDe = id => [...new Set(unioesDe(id).flatMap(u => u.filhos))], gerDe = id => geracao.get(C(typeof id === 'number' ? 'p' + id : id)) ?? null;
   const soltosDe = id => { const eu = noDe(id), r = []; const anda = n => n.soltos.forEach(q => { if (q !== eu.id && !r.includes(q)) { r.push(q); anda(GENTE.get(q)); } }); if (eu) anda(eu); return r; };
   function irmaosDo(id) { // meio: o lado que os dois têm em comum, quando é um só
@@ -262,8 +267,9 @@ const { noDe, nomeDe, anosDe, paisDe, unioesDe, filhosDe, irmaosDo, relacaoCom, 
   function escondeTambem() {
     const L = '\\p{L}', rx = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), lim = x => new RegExp(`(?<!${L})${x}(?!${L})`, 'gu'), lig = /^(d[aeo]s?|e)$/, formas = s => { const t = s.replace(/["“][^"”]*["”]/g, ' '), m = /(\S+)\s*\(\s*ou\s+([^)]+)\)/i.exec(t); return [s, ...(m ? [t.replace(m[0], m[1]), t.replace(m[0], m[2])] : [t])].map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean); };
     const vivos = new Map(), ditos = new Set(), mortos = new Set(), poe = x => formas(x.nome).forEach(n => { if (!x.vivo) { mortos.add(n); return; } vivos.set(n, x.sexo); if (!x.sem_noticia && !x.semNoticia) ditos.add(n); });
-    const outros = x => { if (x.outros_nomes && !x.vivo) x.outros_nomes.flatMap(n => [n, ...formas(n.replace(/\((?!\s*ou\s)[^)]*\)/gi, ' '))]).forEach(n => mortos.add(n)); // "(como o cartório escrevia)" não é nome
-      for (const k of ['irmaos', 'pares', 'filhos', 'irmaos_e_filhos']) (x[k] || []).forEach(y => { poe(y); outros(y); }); };
+    const outros = x => { if (x.outros_nomes && x.vivo) for (const nome of x.outros_nomes) poe({ ...x, nome }); else if (x.outros_nomes) x.outros_nomes.flatMap(n => [n, ...formas(n.replace(/\((?!\s*ou\s)[^)]*\)/gi, ' '))]).forEach(n => mortos.add(n)); // "(como o cartório escrevia)" não é nome
+      for (const k of ['irmaos', 'pares', 'filhos', 'irmaos_e_filhos', 'outro_lado']) (x[k] || []).forEach(y => { poe(y); outros(y); }); };
+    for (const x of [...INTEIRA.pessoas, ...(INTEIRA.parentes || [])]) { if (x.nome && !x.mesmo_que) poe(x); outros(x); } // sempre a família inteira: num lado só, os textos ainda podem citar quem ficou de fora
     D.pessoas.forEach(outros); (D.parentes || []).forEach(outros); for (const n of GENTE.values()) poe(n); vivos.delete(ESCONDIDO);
     const lugares = D.lugares.flatMap(l => [l.nome, l.regiao]).filter(Boolean), primeiros = new Set([...[...mortos].map(n => n.split(' ')[0]), ...lugares.filter(n => !n.includes(' '))]);
     const fortes = n => n.split(' ').slice(1).filter(w => !lig.test(w)), resto = n => fortes(n).map(rx), todos = [...new Set([...vivos.keys()].flatMap(resto))].join('|'), art = '(?:([OAoa]|[Uu]ma?|[dn][oa]|pel[oa]|ao|à) )?', r = [];

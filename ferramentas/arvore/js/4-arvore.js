@@ -10,7 +10,7 @@ const A_LARG = 148, A_ALTO = 88, A_RAIZ = 176, A_FALTA = 34, A_OUTRO = 136; // c
 const A_PAD = 6, A_JUNTO = 8, A_ENTRE = 32, A_FORA = 14, A_GRUPOS = 20; // folga da cápsula, vão entre os dois do casal, entre cápsulas, da cápsula ao primeiro grupo e entre grupos
 const A_SOBE = 64, A_DEGRAU = 9, A_CURVA = 13, A_FORCA = forcaDe(.44); // vão entre gerações, distância entre linhas que se cruzariam, canto da linha e a força da mola
 const A_MUITOS = 120; // mais gente que isso mudando de lugar de uma vez, em vez de cada um andar, o desenho troca por inteiro
-const A_LE = 1, A_PERTO = .66, A_LONGE = .46, A_TODA = .16; // o zoom em que a menor letra tem 12 pontos, o menor em que os ramos fechados cabem, o zoom abaixo do qual o cartão mostra só o primeiro nome, grande, e o menor em que a árvore toda ainda se entende
+const A_LE = 1, A_PERTO = .66, A_LONGE = .46, A_TODA = .1; // o zoom em que a menor letra tem 12 pontos, o menor em que os ramos fechados cabem, o zoom abaixo do qual o cartão mostra só o primeiro nome, grande, e o menor em que a árvore toda ainda se entende
 
 /* O primeiro nome, do maior tamanho que couber, em uma ou duas linhas */
 function longeDe(s, w, h, f) {
@@ -157,7 +157,7 @@ const arvore = {
   cartao(q) {
     const { pos, w, h } = q, c = this.C.get(pos), tr = ramo(pos), x = -w / 2, y = -h / 2, fora = S('g', { class: 'pes' });
     if (q.tipo === 'falta') { fora.append(S('g', { class: 'cel vaga', 'data-pos': pos, 'data-ch': q.ch, 'aria-hidden': 'true' }, S('rect', { class: 'alvo', x, y, width: w, height: h, rx: 10 }), S('text', { class: 'duvida', x: 0, y: 6, 'font-size': 17, 'text-anchor': 'middle' }, '?'))); return fora; }
-    const vivo = VIVOS.has(pos), raiz = pos === 1, e = S('g', { class: `cel t${tr} n-${c.nivel}`, 'data-pos': pos, 'data-ch': q.ch, role: 'button', tabindex: -1, 'aria-label': rotuloFala(pos) }), mi = S('g', { class: 'mi' });
+    const vivo = oculto(pos), raiz = pos === 1, e = S('g', { class: `cel t${tr} n-${c.nivel}`, 'data-pos': pos, 'data-ch': q.ch, role: 'button', tabindex: -1, 'aria-label': rotuloFala(pos) }), mi = S('g', { class: 'mi' });
     mi.append(S('rect', { class: `casa n-${c.nivel}`, x: x + .6, y: y + .6, width: w - 1.2, height: h - 1.2, rx: 12 }));
     const cabe = w - 24, q12 = medeAnos(anos(PES.get(pos)), cabe - (vivo || raiz ? 0 : 14), 12), an = q12.l, sobra = h - 23 - an.length * 14; let m = medeNome(nome(pos), cabe, raiz ? 17 : 14.5, 9, 3); while (m.l.length * m.f * 1.17 > sobra && m.f > 9) m = medeNome(nome(pos), cabe, m.f - .5, 9, 3);
     const t = S('g', { class: 'txt' }), ya = h / 2 - 12 - Math.max(0, an.length - 1) * 14;
@@ -176,7 +176,7 @@ const arvore = {
     return fora;
   },
   outro(q) { // o outro casamento de um antepassado: do tamanho do cartão dele, com a cara de parente de lado
-    const cabe = q.w - 32; let m = medeNome(nomeDe(q.id), cabe, 13.5, 9.5, 3); const an = medeAnos(anosDe(q.id), cabe, 12); return cartaoLado({ ...q, m: { ...m, an: an.l, fa: an.f, x: noDe(q.id).vivo ? 12 : 23, h: q.h } });
+    const cabe = q.w - 32; let m = medeNome(nomeDe(q.id), cabe, 13.5, 9.5, 3); const an = medeAnos(anosDe(q.id), cabe, 12); return cartaoLado({ ...q, m: { ...m, an: an.l, fa: an.f, x: omite(noDe(q.id)) ? 12 : 23, h: q.h } });
   },
   peca(q) { return q.tipo === 'lado' ? cartaoLado(q) : q.tipo === 'outro' ? this.outro(q) : q.tipo === 'grupo' ? cartaoGrupo(q) : this.cartao(q); },
   assina(q) { // muda quando o cartão precisa ser feito de novo
@@ -340,7 +340,7 @@ const arvore = {
   },
   /* De que ano a que ano nasceram os antepassados de uma geração. Gente viva e pista ficam de fora. */
   epoca(g) {
-    const l = []; for (const c of this.C.values()) if (c.tipo === 'pessoa' && ger(c.pos) === g && !VIVOS.has(c.pos) && c.nivel !== 'pista') { const p = PES.get(c.pos), a = p.nasc?.ano || +(/^(?:nasceu em |cerca de |por volta de )*(\d{4})/i.exec(p.anos || '') || [])[1]; if (a) l.push(a); }
+    const l = []; for (const c of this.C.values()) if (c.tipo === 'pessoa' && ger(c.pos) === g && !oculto(c.pos) && c.nivel !== 'pista') { const p = PES.get(c.pos), a = p.nasc?.ano || +(/^(?:nasceu em |cerca de |por volta de )*(\d{4})/i.exec(p.anos || '') || [])[1]; if (a) l.push(a); }
     const a = Math.min(...l), b = Math.max(...l); return !l.length ? '' : a === b ? String(a) : `${a} a ${b}`;
   },
   poeVista(x, y, k) {
@@ -366,7 +366,7 @@ const arvore = {
 
   /* ---------- Vista ---------- */
   margens() { // a legenda aberta fica no canto de baixo, à direita: a árvore cabe ao lado dela
-    const lg = $('#legenda'), V = this.vista, { w, h } = V.tamanho(), a = areaLivre(w, h), c = celular(); V.margem = { l: c ? 10 : w > 1100 ? 118 : 24, r: w - a.r + (c ? 10 : lg.open && painel.hidden ? lg.offsetWidth + 30 : 24), t: a.t + (c ? 6 : 2), b: h - a.b + (c ? 10 : 4) }; V.kCabe = 1.1;
+    const lg = $('#legenda'), V = this.vista, { w, h } = V.tamanho(), a = areaLivre(w, h), c = celular(); V.margem = { l: c ? 10 : w > 1100 ? 118 : 24, r: w - a.r + (c ? 10 : lg.open && painel.hidden ? lg.offsetWidth + 30 : 24), t: a.t + (c ? 6 : 46), b: h - a.b + (c ? 10 : 4) }; V.kCabe = 1.1;
   },
   cabe(ms) {
     if (ms === 0 && performance.now() - this.mudou < 80) return; // logo depois de abrir um ramo, ninguém pula: quem vem em seguida é o traz()

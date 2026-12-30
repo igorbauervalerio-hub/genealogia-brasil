@@ -13,6 +13,20 @@ O [robots.txt](https://www.familysearch.org/robots.txt) pede que robôs não abr
 
 Por isso o kit tem dois modos (a pessoa escolhe na primeira conversa). Nos dois: uma página por vez, sem baixar em massa, parar em qualquer aviso, não contornar bloqueio nem código. O risco é da conta de quem usa.
 
+## Entrar na conta, pelo aplicativo do Claude
+Serve para o modo navegador, no aplicativo de computador, aba Code. O navegador do aplicativo é separado do Chrome e do Safari: estar com a conta aberta neles não basta.
+
+1. A pessoa pede, ou o Claude oferece: "abra o familysearch.org no navegador do aplicativo para eu entrar na minha conta".
+2. A página abre ao lado da conversa. **Quem digita o usuário e a senha é a pessoa**, na página, nunca na conversa.
+3. Ela escreve "já entrei". O Claude segue na mesma aba.
+4. Já há um antepassado falecido na árvore? Ela passa o código da ficha, para ligar em vez de criar outra. O passo a passo está em [lançar](04-familysearch-lancar.md).
+
+**A conta pode sair no meio do trabalho.** Depois de um tempo, o site troca a página pedida pela tela "Entrar no Sistema", em `ident.familysearch.org`. A pessoa entra de novo, e o Claude reabre a ficha para ver o que foi salvo antes de repetir a mudança.
+
+Exemplo inventado: Rita Curió entra na conta, escreve "já entrei" e diz "o Bento Jatobá já está lá, com o código XXXX-XXX: ligue a minha família nele e me mostre antes de salvar".
+
+Testado em 29/12/2026, no aplicativo para Mac. No Windows, não testei. *Engana:* a busca que cai na tela de entrada não é zero, e a mudança pedida naquela hora não foi feita. Dica de [crisovza](https://github.com/crisovza), no [PR 521](https://github.com/jotage0410/genealogia-brasil/pull/521).
+
 ## As quatro buscas
 
 | Busca | Para quê | Endereço |
@@ -24,6 +38,8 @@ Por isso o kit tem dois modos (a pessoa escolhe na primeira conversa). Nos dois:
 
 Na busca de registros também existem `q.fatherGivenName`, `q.fatherSurname`, `q.motherGivenName`, `q.motherSurname`, `q.spouseGivenName`, `q.birthLikeDate.from` e `.to`, e `q.filmNumber` para ficar dentro de um livro.
 
+**Para não montar na mão:** `python3 ferramentas/links.py` escreve os endereços deste guia já preenchidos, para o papel que falta de cada pessoa da árvore. Só tem um nome? `--nome "NOME" --nasceu ANO --lugar "CIDADE, ESTADO"`. Ele não abre nada: quem clica é você, uma busca por vez. Os campos estão também na [lista oficial, em inglês](https://developers.familysearch.org/main/docs/query-terms) (lida em 30/12/2026).
+
 **Filtros do texto completo.** Ele também aceita filtro escrito no endereço, depois de `familysearch.org/pt/search/full-text/results?`. Junte com `&`:
 
 | Filtro | Para quê |
@@ -32,6 +48,7 @@ Na busca de registros também existem `q.fatherGivenName`, `q.fatherSurname`, `q
 | `q.surname=` | o sobrenome. Sem ele, a página pode responder "Inclua o sobrenome" |
 | `q.anyPlace=Cidade%2C%20Estado%2C%20Brasil` | ficar num lugar só. Com sobrenome comum, a lista cai de milhares para dezenas |
 | `q.groupName=` | ficar num filme só, pelo número de nove algarismos, como `000000000`. **Quando usar `q.groupName=`, tire `q.anyPlace=`:** num filme de 18 livros (1780 a 1877), os itens mais antigos estavam catalogados só com o estado e sumiam com a cidade preenchida; sem o lugar, vieram os livros de 1780 a 1837 (28/12/2026). Como o mesmo filme pode juntar duas paróquias, confira a igreja no texto. Dica de [davimaciel1](https://github.com/davimaciel1), no [PR 187](https://github.com/jotage0410/genealogia-brasil/pull/187). O código de um livro só, com letras e hífen (`groupId=`), deu zero no teste de 28/12/2026. Dica de [Keenshin1](https://github.com/Keenshin1), no [PR 128](https://github.com/jotage0410/genealogia-brasil/pull/128) |
+| `c.collectionId=on&f.collectionId=` | ficar numa coleção só, como `2177298` (Sergipe, igreja católica). O número está no endereço da página da coleção: `familysearch.org/pt/search/collection/2177298`. **Serve quando o filtro por filme dá zero falso:** em 26/12/2026, num município de Sergipe, `q.groupName=` deu zero, e o filtro pela coleção trouxe os batismos dali. A lista também encurta: duas ou três palavras, cada uma com `+`, deram 6, 20 e 29 páginas no estado inteiro, e dá para ler todas. Exemplo inventado: `+Bento +Rita` na coleção de Sergipe. *Engana:* a coleção junta todas as cidades do estado, então confira a paróquia em cada página. Livro que a máquina não leu continua de fora. Dica de [viniciusdsandrade](https://github.com/viniciusdsandrade), no [PR 304](https://github.com/jotage0410/genealogia-brasil/pull/304). |
 
 Achou a folha? Ponha `?view=fullText` no fim do endereço da imagem: a transcrição abre ao lado, e dá para ler o processo folha por folha. Leia sempre a imagem junto, porque a transcrição é automática. Testado em 27/12/2026. Dica de [rodrigoleonessa](https://github.com/rodrigoleonessa), no [PR 64](https://github.com/jotage0410/genealogia-brasil/pull/64).
 
@@ -45,14 +62,81 @@ Achou a folha? Ponha `?view=fullText` no fim do endereço da imagem: a transcri�
   3. Para casamento, troque `deathLikePlace` por `marriageLikePlace`. Para nascimento, por `birthLikePlace`.
 
   Exemplo inventado: sobrenome Curió, com óbito em `Jatobá, Jatobá, São Paulo, Brasil`, traz só os Curió daquela cidade. *Engana* porque o registro com a cidade mal lida pelo índice fica de fora: zero aqui não prova ausência. Testado em 28/12/2026, em várias cidades de São Paulo: de milhares de resultados, a lista caiu para menos de dez. Dica de [rckmath](https://github.com/rckmath).
+- **Ligue a "Visualização de fatos"**, o interruptor no alto dos resultados do texto completo. Desligado, cada resultado mostra três ou quatro pedaços de linha. Ligado, mostra as pessoas, os lugares e os anos que o programa leu na página. Ler vinte listas dessas gasta menos que abrir dois documentos. Ele desliga quando você recarrega. Exemplo inventado: um resultado que parecia mais um traz, com a lista ligada, Bento Jatobá, a esposa, dez filhos e os genros. *Engana* porque os nomes saem errados: serve para achar a página, e o nome se confere na imagem. Testado em 28/12/2026, com um inventário. Dica de [FellipeMAF](https://github.com/FellipeMAF), na issue [194](https://github.com/jotage0410/genealogia-brasil/issues/194).
+- **O lugar do texto completo é o do filme**, e não sempre o do fato. Rode a busca três vezes: com a cidade do fato, com a sede da comarca ou do arquivo, e sem lugar. Compare os totais. Exemplo inventado: o inventário de uma vila só aparece com a cidade vizinha, onde os papéis foram fotografados. Testado em 28/12/2026: o documento procurado só veio com a sede do acervo. Dica de [FellipeMAF](https://github.com/FellipeMAF), na issue [194](https://github.com/jotage0410/genealogia-brasil/issues/194).
+- **Filtros que quebram:** na busca de registros, `f.recordState=` deu "Algo deu errado", e `q.recordType=death` zerou o resultado. Para prender ao país, use `f.recordCountry=Brazil`. Visto em 28/12/2026. Dica de [FellipeMAF](https://github.com/FellipeMAF), na issue [193](https://github.com/jotage0410/genealogia-brasil/issues/193).
 - **Curinga:** `?` vale uma letra, `*` várias. No texto completo não funciona como primeira letra.
 - **Texto completo:** uma frase entre aspas e **uma** palavra, as duas com `+`: `+"Bento da Silva" +Rita`. Sem o `+` na frase, ela não é obrigatória e vem de tudo: numa busca de 27/12/2026, um `+` só trouxe 1,5 milhão de resultados, e os dois trouxeram um punhado. Com três obrigatórias quase sempre dá erro.
 - **Casamento no texto completo:** use o noivo entre aspas e, como palavra, o sobrenome de solteira da **mãe da noiva**: `+"Bento Jatobá" +Sabiá`. O assento costuma trazer os pais dos dois, e juntar os dois nomes deixa a lista curta. Serve também ao contrário: a noiva com o sobrenome da mãe do noivo. *Engana* quando o assento não traz os pais, quando a mãe aparece só com o primeiro nome ou com o sobrenome do marido, e quando a transcrição erra o sobrenome: teste outras grafias. Testado em 28/12/2026, uma vez: voltou o casamento procurado, e a imagem confirmou os pais dos dois. O caminho ao contrário não foi testado. Dica de [gfbengel](https://github.com/gfbengel), no [PR 145](https://github.com/jotage0410/genealogia-brasil/pull/145).
 - **Só pelos pais**, sem o nome do filho, acha criança indexada sem sobrenome.
 - **Mulher como titular não veio?** Inverta: o marido como titular, ela como cônjuge.
-- **Avós no nascimento civil** ficam como "outra pessoa citada". Busque no filme do cartório só pelo primeiro nome do avô, com "exato".
+- **Óbito que não aparece? Procure pelo viúvo, pela viúva ou por um filho.** O índice pode ter errado o nome **e** o ano de quem morreu. Os outros nomes do papel podem estar certos.
+  1. Ponha como titular quem deve estar citado no óbito, com o nome inteiro, e o estado como lugar.
+  2. Na lista, não olhe só as linhas "Principal". Veja também "Child", "Spouse" e "Other": ali a pessoa aparece dentro do registro de outra.
+  3. Leia os pais e irmãos dessas linhas sem confiar no parentesco. O índice troca os papéis: o marido pode sair como filho, e a mãe da falecida como irmã dele.
+  4. Um nome raro da família está ali? Abra a imagem e leia nome, data e parentesco.
+
+  Exemplo inventado: o óbito de Rita Curió, de 1986, está no índice como "Fita", de 1810. A busca pelo marido, Bento Jatobá, mostra o registro, com ele como filho dela. *Engana* porque nome comum traz muitos homônimos: sem um segundo nome que bata, é outra família. O papel também pode citar filhos vivos: não use os dados deles. Testado em um óbito do Rio Grande do Sul, em 29/12/2026: várias buscas pelo nome da falecida, lendo só a primeira página de cada, não o mostraram, e a busca pelo marido mostrou. Dica de [bruschu](https://github.com/bruschu), no [PR 232](https://github.com/jotage0410/genealogia-brasil/pull/232).
+- **O óbito não aparece pelo nome? Ele pode estar no nome do pai ou da mãe.** O índice do [Registro Civil de São Paulo, 1925 a 2023](https://www.familysearch.org/search/collection/2765317), foi feito por computador. Na Declaração de Óbito, um formulário cheio de campos, ele pode pegar o nome da mãe como se fosse o do falecido.
+  1. Em Pesquisa, Registros, ponha só o sobrenome da família e, nos campos dos pais, o primeiro nome do pai e o da mãe. Não use filtro de coleção nem o ano.
+  2. Procure na lista alguém com o nome do pai ou da mãe. Não descarte pelo sexo, pela idade nem pelo ano.
+  3. Compare o **dia e o mês** de nascimento com os da pessoa que você procura.
+  4. Bateu? Abra a imagem. O formulário traz nome, nascimento, pais e cemitério.
+  5. Confirme na busca de texto completo, com `+` antes de cada palavra: `+Bento +Jatobá +Cidade`. Ela mostra também livros cuja imagem só abre em um Centro FamilySearch, e aí você já sabe que livro pedir.
+
+  Exemplo inventado: o óbito de Bento Jatobá, nascido em 5 de março de 1908, filho de Gaspar e Rita, não aparece. No índice há "Rita Jatobá", mulher, 31 anos, nascida em 5 de março de 1951, filha de Gaspar. A imagem é o óbito de Bento. *Engana* porque o índice inventa anos e idades: só a imagem decide. O próprio papel pode trocar o pai pela mãe. O formulário tem endereço e causa da morte: não copie isso para a árvore. Testado em 29/12/2026, em um óbito de imigrante dos anos 1990: pelo nome dele, a busca de registros não mostrou o óbito nos primeiros resultados; pelos pais, foi o primeiro da lista. Dica de [RicardoNakano](https://github.com/RicardoNakano), no [PR 561](https://github.com/jotage0410/genealogia-brasil/pull/561).
+- **Óbito de imigrante com o sobrenome pela metade? Busque só o começo, com curinga.** O cartório escrevia o que ouvia, e às vezes parava no meio do sobrenome.
+  1. Junte os jeitos em que o sobrenome já apareceu nos papéis. Pegue as primeiras letras de cada um e ponha `*` no fim. Faça uma busca para cada começo.
+  2. No nome, use o pedaço que vale nas duas línguas: `franc*` pega Francesco e Francisco. Quando o nome muda todo, como Giuseppe e José, faça duas buscas.
+  3. O endereço fica assim: `familysearch.org/pt/search/record/results?q.givenName=franc*&q.surname=petir*&q.surname.exact=on`. Junte o lugar se vier gente demais.
+  4. Na lista, não descarte pelo ano nem porque os pais estão sem sobrenome certo. Compare o primeiro nome do pai e da mãe, já traduzido.
+  5. Abra a imagem e compare a rua e o número com os do óbito dos filhos. Mesma casa é prova forte.
+
+  Exemplo inventado: Francesco Pettirosso, filho de Pietro e Caterina, está no óbito como "Francisco Petiros", filho de "Pedro Petiros" e "Catarina Petiros". A casa é a mesma em que a filha dele morreu oito anos depois. *Engana:* o índice pode errar também o ano; no caso testado, errou por seis. Confira pelos anos do livro. Nome comum sem outro dado que bata não basta. Zero aqui não prova nada, porque curinga com "exato" às vezes falha: tire um dos dois e refaça. Testado em 29/12/2026, em um óbito da Baixada Fluminense: com o sobrenome certo não vinha nada, e com o começo ele veio na primeira linha. Dica de [rodrigoleonessa](https://github.com/rodrigoleonessa).
+- **Avós no nascimento civil** ficam como "outra pessoa citada". Busque no filme do cartório só pelo primeiro nome do avô, com "exato". Os maternos podem sair com o parentesco trocado: veja [os avós no lugar errado do índice](#nascimento-com-a-imagem-fechada-os-avós-podem-estar-no-lugar-errado-do-índice).
 - **Partículas contam:** com "dos" e sem "dos" dão listas diferentes. Com sobrenome **exato**, escreva como está no índice: "Silva" exato deu zero, e "Da Silva" exato trouxe os registros (27/12/2026). Há registro indexado sem a partícula, então tente dos dois jeitos.
 - **Lugar:** o registro pode estar indexado só como "Brasil". Deu zero? Tire o lugar.
+- **Varrer um resultado grande de uma vez: `&count=100`.** O texto completo mostra 20 resultados por página. Acrescentando `&count=100` ao fim do endereço dos resultados, ele carrega até cem de uma vez. Um resultado de 76 itens, que vinha em quatro páginas, vira uma leitura só, e some o risco de pular uma página sem perceber. Para passar de cem, vá de `&offset=100`, `&offset=200`. *Engana:* acima de cem ele não passa, e a página fica pesada — espere o carregamento acabar antes de ler, senão você lê um zero falso. Testado em 29/12/2026, num resultado de 76 itens. Dica de [araujogbs](https://github.com/araujogbs), no [PR 200](https://github.com/jotage0410/genealogia-brasil/pull/200).
+
+### Criança sem nome no índice
+
+Em alguns livros antigos de batismo o índice guarda a criança como `UNKNOWN`, às vezes com o ano errado, e o pai só pelo sobrenome. A busca pelo nome da criança não acha, e a ficha dela fica sem fonte.
+
+1. No texto completo, busque o nome do pai entre aspas e abra a página do batismo.
+2. Leia o assento e anote o dia e o mês em que a criança nasceu.
+3. Volte à visão normal da imagem. No **Índice de imagens**, procure a linha com o mesmo dia e mês, mesmo que o ano não bata.
+4. Clique em **Anexar** nessa linha e confira os pais antes de ligar à ficha.
+
+Exemplo inventado: "Bento Jatobá" no texto completo leva a uma página de 1870. No índice há uma criança sem nome, nascida em "5 March 1706": é o filho Curió, nascido em 5 de março de 1870.
+
+*Engana* quando duas crianças nasceram no mesmo dia e mês: confira os pais na imagem. Testado em 29/12/2026, com três batismos do mesmo livro. Dica de [uaijoaopaulo](https://github.com/uaijoaopaulo), no [PR 241](https://github.com/jotage0410/genealogia-brasil/pull/241).
+
+### Nascimento com a imagem fechada: os avós podem estar no lugar errado do índice
+O nascimento no cartório costuma dizer os quatro avós. Quando a imagem não abre, o índice pode ter guardado os nomes, mas com o parentesco trocado.
+
+1. Abra o registro do nascimento de um filho do casal e leia a página até o fim.
+2. Olhe **Pais e irmãos** do pai da criança. Os avós maternos podem aparecer ali, como se fossem pais dele. Um sinal: a mãe da criança sai como "irmã" do próprio marido.
+3. Olhe **Outras pessoas neste registro**. Os avós paternos podem estar soltos ali, no meio das testemunhas e do escrivão.
+4. Repita com outro filho do mesmo casal. Os mesmos dois nomes de novo são uma boa pista.
+5. Procure o batismo ou o casamento do pai com esses dois nomes como pais.
+
+**Exemplo inventado:** no nascimento de Rita, filha de Bento Jatobá e Ana Curió, o índice dá Gaspar Curió e Joana Ipê como pais de Bento. São os sogros dele. Em "Outras pessoas" estão Simão Jatobá e Maria Sabiá, e os dois voltam no nascimento de um irmão de Rita. A busca pelo batismo de Bento, com Simão e Maria como pais, acha o assento.
+
+*Engana:* testemunha, declarante e escrivão também caem em "Outras pessoas", e o índice não diz quem é avô. Sem ver a imagem, fica como **provável**, no máximo. Peça a certidão ou veja a imagem num centro do FamilySearch.
+
+*Testado em 29/12/2026*, na coleção "Brasil, São Paulo, Registro Civil, 1925-2023", em três nascimentos das primeiras décadas do século 20, só no índice, porque as imagens estavam fechadas. Nos três, o pai da criança saiu com os pais da mulher como se fossem dele. Em dois, de irmãos, o batismo da mãe, lido na imagem, confirmou que o casal era o dela; no terceiro, só o sobrenome indica isso. Nesses dois, o outro casal estava em "Outras pessoas" (num deles, só pelos sobrenomes) e levou a um batismo com os mesmos pais, também lido na imagem. Dica de [fabfagundes10](https://github.com/fabfagundes10), no [PR 326](https://github.com/jotage0410/genealogia-brasil/pull/326).
+
+### Todos do mesmo sobrenome, numa cidade só: acha irmão e tio
+Serve quando o nome inteiro não aparece e você já sabe os pais de alguém.
+
+1. Na [busca de registros](https://www.familysearch.org/pt/search/record/results), ponha só o **último sobrenome**, sem os do meio.
+2. Em "Local", escolha a cidade na lista de sugestões. Em "Falecimento" ou "Casamento", ponha a faixa de anos.
+3. Ligue "Mostrar pesquisa exata", marque o sobrenome e o local, e peça 100 resultados por página.
+4. Compare os pais de cada um, na coluna "Parentescos", com os da sua família. Bateu? Abra a imagem.
+
+Exemplo inventado: Rita Curió era filha de Bento Curió e Ana Jatobá. Em Vila Nova, óbitos de 1930 a 1940, aparece Simão Curió, com os mesmos pais. É provável que seja irmão.
+
+*Engana* porque pais de nome comum podem ser de outra família, e o índice erra a idade. Zero não prova nada: nem todo livro tem índice. Testado em 29/12/2026, em cidades da Paraíba: veio o óbito de um provável irmão, conferido na imagem. Dica de [ummatias](https://github.com/ummatias), na issue [570](https://github.com/jotage0410/genealogia-brasil/issues/570).
 
 ## Texto completo: a sintaxe que o site documenta
 
@@ -89,14 +173,42 @@ O que fazer: nunca busque esse nome sozinho. Junte com `+` um sobrenome da famí
 
 Testado em 28/12/2026, com um desses nomes: sozinho, 290 resultados num estado; somado a um sobrenome, 20, e vários ainda eram a palavra da reza. Dica de [feliperfranca](https://github.com/feliperfranca), no [PR 184](https://github.com/jotage0410/genealogia-brasil/pull/184).
 
+**A mesma armadilha vale fora da igreja.** Muito prenome brasileiro é palavra do dicionário: **Divino, Aparecida, Natal, Rosa, Amparo, Luz**. Aqui o remédio é outro: **busque o nome inteiro como uma frase só**, não o nome curto. `+"Divino Jatobá da Mata"`, nunca `+"Divino Jatobá"`. Se o nome inteiro der zero, aí sim volte ao curto, lendo os trechos, e não a contagem. Cuidado redobrado em acervo de língua espanhola, onde palavras como "días", "luz" e "rosa" estão em toda folha de cartório e o buscador não separa os idiomas. Testado em 29/12/2026: um prenome que é palavra comum, somado a um sobrenome frequente, devolveu **1.124 resultados**, e na primeira página **nenhum era gente**: a palavra aparecia solta no meio de outra frase, metade em espanhol. O nome inteiro deu **zero**. *Engana:* a contagem alta faz parecer que o nome é comum, mas comum é a palavra. Dica de [araujogbs](https://github.com/araujogbs), no [PR 256](https://github.com/jotage0410/genealogia-brasil/pull/256).
+
+### Lugar que também é palavra comum
+
+Irmão do caso de cima, e mais traiçoeiro, porque o resultado parece legítimo. Muito topônimo brasileiro é também palavra do dia a dia: **Coluna, Palmas, Lavras, Barra, Cruz, Capela, Sobral, Boa Vista**. Em livro de óbito, a **causa da morte** usa essas mesmas palavras, e a busca devolve página atrás de página de medicina.
+
+O que fazer: busque pelo **nome por extenso e antigo** da localidade, nunca pela palavra curta. Não `+"Coluna"`, e sim `+"Santo Antonio da Coluna"`. Se precisar mesmo da forma curta, case com outra expressão que só apareça em registro de gente — um sobrenome composto, nunca um termo médico.
+
+Exemplo inventado: `+"Barra"` num livro de óbitos traz "barra de ferro", "Barra Funda" e "barra do rio"; `+"Barra do Ipê"` traz a cidade.
+
+Testado em 29/12/2026: a palavra curta somada a um sobrenome devolveu oito resultados, e **os oito** eram a coluna vertebral — "neoplasia coluna", "coluna cervical", "fratura de coluna". Com o nome por extenso, a mesma busca deu zero, que era a resposta verdadeira. Dica de [araujogbs](https://github.com/araujogbs), no [PR 200](https://github.com/jotage0410/genealogia-brasil/pull/200).
+
+### O nome antigo do distrito: onde achá-lo, e o que mais ele entrega
+
+A regra de cima manda buscar pelo nome antigo. Veja como descobrir esse nome e o que mais ele mostra.
+
+Muita cidade brasileira nasceu como distrito de outro município. Enquanto era distrito, o nome podia ser outro, muitas vezes o santo padroeiro mais o nome do lugar. Os livros de cartório e os papéis do fórum trazem **o nome antigo**. Os desmembramentos estão explicados em [toponímia](19-toponimia-e-desmembramentos.md).
+
+1. **Ache o nome.** A página da cidade no **IBGE Cidades**, em "Histórico", traz o ano da emancipação, o nome de distrito e o município-mãe. A Wikipédia costuma repetir os três.
+2. **Busque o nome antigo sozinho**, como frase única, sem sobrenome nenhum: `+"Santo Antonio do Passarinho"`. Esse é o **teste de cobertura**: se vierem documentos, há papel daquele lugar na busca, e o zero com sobrenome passa a dizer alguma coisa.
+3. **Olhe sob que cidade os documentos estão catalogados.** Podem estar no **município-mãe**, e não na cidade de hoje. A cidade nova pode dar zero no catálogo e em Imagens, e o próprio site responde "procure no município que cerca este lugar".
+4. Só então acrescente o sobrenome: `+"Santo Antonio do Passarinho" +"Jatobá"`.
+
+**De quebra, essa lista mostra para onde a família foi.** Parte do que volta não é papel da região: são **óbitos de outros estados**, de gente registrada como "natural de" lá. Quando um ramo some de uma cidade, essa é uma boa pista de para onde ele foi.
+
+Testado em 29/12/2026, num município de Minas emancipado em 1971: o nome de hoje deu zero no catálogo e zero em Imagens; o nome antigo, entre aspas, no texto completo, trouxe **76 documentos** do município-mãe, de 1890 a 1921, e também óbitos em **três outros estados**, de 1958 a 2011, de gente nascida no distrito. *Engana:* o nome antigo tem grafias ("Santo Antonio", "Sto. Antonio", "S. Antonio"), dois lugares podem ter o mesmo santo, e o que há do município-mãe pode **parar nos anos 1920**. Dica de [araujogbs](https://github.com/araujogbs), no [PR 256](https://github.com/jotage0410/genealogia-brasil/pull/256).
+
 ## Imagens: os lugares ao redor
 O livro da sua cidade pode estar guardado com o nome de um distrito ou da cidade ao lado. Conferido em 27/12/2026:
 
 1. Em Imagens, escreva a cidade e **escolha na lista** que abre. O site separa município, distrito e povoado com o mesmo nome, e troca de um para outro muda tudo.
+   - **A lista não abriu?** São dois motivos, e os dois são silenciosos. Primeiro: o menu só aparece quando uma tecla **apaga**. Digite o nome com uma letra sobrando e aperte **Backspace**. Segundo: o nome precisa do **acento e da cedilha**. "Peçanha" abre a lista; "Pecanha" não abre nada, e a busca fica em zero resultados sem dizer por quê. Testado em 29/12/2026: duas tentativas sem cedilha não abriram menu nenhum; com a cedilha, a sugestão veio na hora, com o período que o município cobre ao lado. Dica de [araujogbs](https://github.com/araujogbs), no [PR 200](https://github.com/jotage0410/genealogia-brasil/pull/200).
 2. No painel "Refinar pesquisa", veja "Lugares ao redor". Cada lugar vem com o número de livros. Toque em um para ver só os dele.
 3. Deu zero? Suba um nível, pelo caminho em cima do nome (estado, município, distrito).
 4. Para ver no mapa: "Opções", depois "Mostrar mapa em Refinar pesquisa".
-5. No mesmo painel dá para filtrar por data e por tipo, como casamento ou falecimento.
+5. No mesmo painel dá para filtrar por data e por tipo, como casamento ou falecimento. O filtro **"Life Event"** ("Evento") já diz, **antes de você abrir qualquer coisa**, quantos grupos de imagens há de cada tipo: Legal, Property, Marriage, Divorce. Num acervo de centenas de grupos, descobrir que só meia dúzia é de casamento, e de que anos são, leva um clique. *Engana:* o rótulo vem do catálogo, então livro mal classificado fica no tipo errado, e um acervo todo judicial pode marcar "casamento" em papéis que são só habilitação e licença para casar, não o assento. Testado em 29/12/2026, num município de Minas Gerais. Dica de [araujogbs](https://github.com/araujogbs), no [PR 200](https://github.com/jotage0410/genealogia-brasil/pull/200).
 6. Quer um dia ou um período exato? Escolha o lugar e acrescente ao fim do endereço `&startDate=AAAA-MM-DD&endDate=AAAA-MM-DD`. O endereço fica assim: `familysearch.org/pt/records/images/search-results?place=NÚMERO&startDate=1915-01-01&endDate=1918-12-31`. O número do lugar aparece no endereço depois que você o escolhe na lista. Serve para ver, por bairro ou distrito e por ano, que livros estão on-line, e para achar volumes organizados por dia, como declarações de óbito. Exemplo inventado: Rita Curió morreu em 03/05/2021; com o município e as datas de 03 a 05/05/2021 aparecem os volumes desses dias. Testado em 28/12/2026 em dois bairros de uma capital. *Engana:* livro com cadeado aparece na lista, e a falta de um tipo de livro no período pode ser só a falta de filme, não de registro.
 
 Número baixo não quer dizer que não há livro: ele pode estar indexado só como "Brasil" ou no nome antigo do lugar.
@@ -117,31 +229,80 @@ Cada livro em Imagens tem um **guardião**, o arquivo que tem o original: uma di
 ## Não se engane
 - Espere a página carregar: 6 a 10 segundos no registro, até 30 no texto completo. Ler cedo dá zero falso.
 - **"Faça sua busca novamente" é erro do site, e é intermitente.** A mesma busca que falha volta a funcionar sozinha. Antes de anotar como não pesquisado, **recarregue a mesma URL**, sem mudar nada: em 28/12/2026, uma busca de texto completo que recusou com "Inclua o sobrenome" devolveu os resultados na segunda carga, com os mesmos termos. Só anote como não pesquisado se falhar duas ou três vezes seguidas.
-- As palavras com `+` podem ser de pessoas diferentes da mesma folha.
+- **Busca só com pai e mãe, sem o nome do filho, dá "Faça sua busca novamente" mesmo depois de recarregar?** Ponha o sobrenome do pai também no sobrenome da pessoa e busque de novo; depois, repita com o da mãe. Exemplo inventado: pai Bento Jatobá e mãe Ana Curió dão erro; com "Jatobá" no sobrenome da pessoa, aparecem os batismos de Rita e de João. *Engana* porque a criança batizada só com o primeiro nome pode ficar de fora. Testado em 29/12/2026: mais de cinco buscas só com os pais deram erro e voltaram com resultado depois do sobrenome. Dica de [patrickbatista42](https://github.com/patrickbatista42).
+- As palavras com `+` podem ser de pessoas diferentes da mesma folha. **E isso corta para os dois lados.** Um resultado é mais fraco do que parece: antes de escrever "achei fulano em tal lugar", abra a transcrição e leia o **assento inteiro**, não o trecho destacado, para ver se as duas expressões caem no mesmo registro. Já um **zero** pesa mais: com o teste de cobertura feito, ele indica que as duas palavras não foram lidas juntas em folha nenhuma dali. Anote no diário. Ainda não é prova: a transcrição pode ter lido errado um dos nomes. Testado em 29/12/2026: uma busca de sobrenome composto mais nome de cidade trouxe uma folha com quatro assentos seguidos — o sobrenome estava no assento de uma pessoa, e o nome da cidade no assento de outra, três linhas abaixo, como naturalidade de uma senhora sem parentesco nenhum com a primeira. Dica de [araujogbs](https://github.com/araujogbs), no [PR 200](https://github.com/jotage0410/genealogia-brasil/pull/200).
 - A coleção "Brasil, Registros de Cemitérios" pode trazer a mesma pessoa duas vezes, com cidades de estados diferentes. Vimos isso em dois casos, em dezembro de 2026. Não use o lugar dela sem conferir no óbito.
+- **Um sepultamento achado não quer dizer que a cidade está coberta.** A coleção "Brasil, Registros de Cemitérios, 1799-2024" é do país todo, mas muito desigual: num estado, pode ser quase só o grande cemitério da capital, com um ou outro registro do interior. Antes de confiar num zero, meça:
+  1. Na busca de registros, abra "Collection", escreva `Cemetery`, marque "Brazil, Cemetery Records, 1799-2024" e aplique. O endereço passa a ter `f.collectionId=2137269`, e daí é só trocar o nome nele.
+  2. Procure um **sobrenome muito comum** com o nome do município no campo de lugar.
+  3. Veja de onde vêm os resultados. Quase todos da capital? O seu município não está coberto, e o zero ali não quer dizer nada.
+
+  Exemplo inventado: a busca por Jatobá num distrito traz um sepultamento de 2009, com pai e mãe, e parece que o lugar está no índice. Com um sobrenome muito comum e o mesmo distrito, tudo volta da capital. Era um registro solto.
+
+  *Engana:* o campo de lugar só muda a ordem, e resultado de outra cidade continua vindo: leia a cidade de cada um. Refaça o teste em cada município. Testado em 29/12/2026, num estado do Sudeste: sete sobrenomes de uma família deram zero, e o teste mostrou que ali a coleção é quase só o cemitério da capital. Dica de [araujogbs](https://github.com/araujogbs), no [PR 365](https://github.com/jotage0410/genealogia-brasil/pull/365).
 - **No índice de cemitério, ano e idade podem estar trocados.** Vimos um assento numa pasta rotulada "set.–dez." de um ano dos anos 1930 indexado com o ano de oito anos antes e com a idade errada em quase vinte anos. A imagem dizia o ano da pasta. Se o ano do índice não bate com o rótulo da pasta, releia a imagem. Número por extenso em letra corrida se confunde: "sessenta" e "quarenta" parecem iguais. Testado em 28/12/2026, num livro de cemitério da capital paulista.
+- **No índice de cemitério, o sexo também pode estar errado.** Serve para não perder uma filha indexada como filho. Achou um nome estranho com pai da família? Abra a imagem e veja em que coluna a pessoa foi contada: há livros com colunas M e F para adultos e menores. Confira a profissão e o estado civil da mesma linha, e as aspas que repetem a linha de cima. Exemplo inventado: "Argeu Jatobá", homem no índice, está na coluna F, casada e doméstica: é mulher. *Engana:* há livro sem coluna de sexo, e aspas podem ter sido postas por engano. Testado em 29/12/2026, em um assento de um livro municipal de Belo Horizonte de 1951 a 1954. Dica de [marcosteixeira](https://github.com/marcosteixeira).
 - **Data impossível no índice? Veja os vizinhos da mesma imagem.** Um casamento de "1900" de um noivo nascido em 1891 pode ser datado pelos outros registros da mesma imagem.
   1. Na ficha do índice, abra "Informações do documento" e anote o número do filme (DGS) e o "Image Number".
   2. Busque no mesmo filme: `https://www.familysearch.org/search/record/results?q.filmNumber=FILME&q.surname=SOBRENOME`, ou, para casamento, `&q.marriageLikePlace=CIDADE&q.marriageLikeDate.from=ANO&q.marriageLikeDate.to=ANO`. Só o filme não basta: o site pede algum termo a mais.
   3. Abra os resultados e procure o mesmo Image Number. A data deles é a data daquela folha.
 
   Exemplo inventado: "Bento Jatobá casou em 1900", com 34 anos e nascido em 1891. Outro casamento da mesma imagem 120 está indexado em 1925. O casamento é de 1925; "1900" era o primeiro ano do livro no catálogo. *Engana:* a imagem pode ter duas folhas, de datas diferentes, e o índice pode trocar gente entre assentos vizinhos. Testado em 28/12/2026, num livro de casamentos de um cartório do interior da Bahia, com imagem de cadeado: deu certo só com o índice. Dica de [helommr](https://github.com/helommr), no [PR 165](https://github.com/jotage0410/genealogia-brasil/pull/165).
+- **Ano impossível, imagem fechada e vizinhos com o mesmo erro? O catálogo diz o ano do livro.** Serve para datar o registro e para saber que livro pedir ao cartório.
+  1. Na ficha do índice, abra "Informações do documento" e copie o número do filme (DGS).
+  2. Abra `https://www.familysearch.org/pt/search/catalog/results?q.filmNumber=DGS`, com o número no lugar de DGS, e entre no resultado.
+  3. Em "Informações sobre microfilme/imagem digital", escreva o mesmo número no filtro. A coluna "Nota" mostra o tipo, o número do livro, a zona e os meses.
+
+  Exemplo inventado: o índice diz que Bento Jatobá nasceu em "4 de março de 1810". A nota do filme diz "Nascimentos, 210 (1ª Zona), 1947 fev-mar". O livro é de 1947. *Engana:* a nota dá o período do livro, não o dia, e o registro pode ser tardio, de alguém nascido anos antes. Testado em 29/12/2026, em um filme de nascimentos de Porto Alegre, todo com cadeado. Dica de [henriquedpl](https://github.com/henriquedpl), no [PR 220](https://github.com/jotage0410/genealogia-brasil/pull/220).
 - **Lugar de nome parecido cai em outro conjunto.** A busca por lugar no Catálogo pode devolver livros de paróquias de outra região, com nome parecido ou com o mesmo santo. Antes de folhear, leia os "Assuntos de localidade" de cada livro. Vimos isso em 28/12/2026 na Bahia: a busca por um município do sertão trouxe livros de três paróquias perto de Feira de Santana.
-- **O índice pode pôr o registro no estado errado.** Vimos um casamento de São Leopoldo, no Rio Grande do Sul, indexado como do Maranhão e com o ano anterior. A busca com cidade e ano deu zero, e a busca só pelos nomes também não mostrou o casamento na primeira página. O que resolveu foi folhear:
+- **Duas paróquias com o mesmo santo: o índice pode pôr o registro na cidade errada.** Nos índices de paróquia, o campo de lugar às vezes leva o nome de outra cidade que tem uma igreja com o mesmo santo. Isso faz parecer que a família se mudou, ou manda você procurar o livro no lugar errado. Para saber a paróquia de verdade, sem abrir a imagem:
+  1. Na ficha do índice, copie o número do filme do link "q.filmNumber=0078…": são os números antes do primeiro "_".
+  2. Abra `https://www.familysearch.org/pt/search/catalog/results?q.filmNumber=DGS`, com o número no lugar de DGS. O **Autor** do resultado diz a paróquia e a cidade, como "Iglesia Católica. São Pedro (Vila do Ipê)".
+  3. Faça o mesmo com cada registro da família que o índice põe em outro lugar. Se todos caem em filmes da mesma paróquia, a família não se mudou: o erro é do índice.
+
+  Exemplo inventado: o índice diz que Bento Jatobá foi enterrado em "São Pedro Apóstolo, Porto do Sabiá" em 1870, e que dois filhos casaram lá. Os três registros estão em filmes cujo autor é "São Pedro (Vila do Ipê)", a cidade onde os outros filhos foram batizados. A família nunca saiu da Vila do Ipê, e o livro a pedir é o de lá. *Engana* quando o mesmo filme junta livros de várias paróquias: veja na lista de filmes do catálogo o item e a nota de cada livro. Testado em 29/12/2026, numa coleção de registros de paróquia do Chile: cinco registros de uma família indexados em outra cidade estavam todos em filmes da paróquia onde ela morava, e batismos indexados na capital da província estavam no livro da paróquia do porto vizinho. Dica de [sushidedratini](https://github.com/sushidedratini), no [PR 479](https://github.com/jotage0410/genealogia-brasil/pull/479).
+- **O índice pode pôr o registro no estado errado.** O campo de lugar vem do lote de indexação, não do assento, então quando o lote é etiquetado errado o erro vale para o lote inteiro. **Dá para reconhecer sem folhear**, olhando três coisas: o **nome da coleção**, o campo **"Other People on This Record"** (que costuma trazer o nome da cidade de verdade, grudado no nome de alguém) e o **número do filme**. Se os três apontam para um estado e o campo de lugar aponta para outro, o campo de lugar é que está errado — não descarte o registro: confira idade, nome dos pais e nome do cônjuge contra um documento que você já leu na imagem. Testado em 28/12/2026, num óbito de São Paulo que o índice imprimiu como da Paraíba: coleção, outras pessoas do registro e filme diziam São Paulo, e os pais batiam com um registro já lido. Dica de [araujogbs](https://github.com/araujogbs), no [PR 200](https://github.com/jotage0410/genealogia-brasil/pull/200). Quando nem isso resolve, folheie. Vimos um casamento de São Leopoldo, no Rio Grande do Sul, indexado como do Maranhão e com o ano anterior. A busca com cidade e ano deu zero, e a busca só pelos nomes também não mostrou o casamento na primeira página. O que resolveu foi folhear:
   1. Busque o casal sem lugar e sem ano. Os batismos dos filhos dão a época: comece um ou dois anos antes do mais velho.
   2. Abra o livro de casamentos da paróquia onde eles moravam e [folheie pela data](#folhear-um-livro).
   3. Achou? O título do livro, no alto da página, diz a paróquia de verdade. Anote o lugar e a data **da imagem**, e que o índice está errado.
 
   Exemplo inventado: Bento Jatobá e Rita Curió batizam a primeira filha em 1888. O casamento não aparece na busca. No livro da paróquia, em maio de 1887, está o termo, com os pais dos dois. *Engana:* o casal pode ter casado na paróquia da noiva, e pode haver outro casal de mesmo nome no outro estado. Testado em 28/12/2026, com um casamento só. Dica de [bruschu](https://github.com/bruschu), no [PR 104](https://github.com/jotage0410/genealogia-brasil/pull/104).
 - O índice erra a letra: Q vira G, "Ferreira" vira "Ferrei- Ra", mês abreviado vira outro mês.
+- **Os noivos têm a mesma idade no índice?** Abra a imagem e leia a idade de cada um por extenso. O índice pode ter copiado a do noivo para a noiva, ou o contrário, e você procuraria o nascimento na década errada. Exemplo inventado: o índice dá 27 anos para Bento Jatobá e para Rita Curió, e no papel ela tem 16. Testado em 29/12/2026, num casamento de 1921: a imagem dizia outra idade, e um papel de 1947 confirmou. Dica de [benjenheiro](https://github.com/benjenheiro), na issue [399](https://github.com/jotage0410/genealogia-brasil/issues/399).
+- **O índice pode inventar um filho.** Na certidão de óbito, a máquina às vezes junta o nome de uma pessoa com o sobrenome de outra da mesma folha: o pai do morto, o médico do atestado, o escrivão, quem declarou. O resultado parece um filho que ninguém da família conhece.
+  1. Separe o nome estranho em pedaços e procure de quem é cada um, na lista de pessoas do registro.
+  2. Abra a imagem e leia a linha dos filhos. "Deixou filhos", sem nome, não confirma ninguém.
+  3. Não há imagem aberta? Peça a certidão, e até lá o "filho" fica como pista. Não entra na árvore.
+
+  Exemplo inventado: o óbito de Rita Curió, no índice, traz o filho "Gaspar Sabiá Horta", de 20 anos. Gaspar Sabiá é o pai dela, e Horta é o sobrenome do médico. A certidão só diz "deixou filhos". *Engana:* pode ser filho de verdade, com sobrenome mal lido. Por isso a imagem decide. Testado em dezembro de 2026, num óbito paulista: a certidão não traz esse filho, e o sobrenome dele é o do médico que assinou o atestado. O índice também tinha trocado o nome da mãe. Dica de [viniciusdsandrade](https://github.com/viniciusdsandrade), no [PR 332](https://github.com/jotage0410/genealogia-brasil/pull/332).
 - Abra a ficha de cada pessoa do registro indexado. Profissão e idade só aparecem ali.
+- **A idade do índice pode trocar dias por anos.** Ele guarda o número e perde a palavra do lado. O mesmo pode acontecer com meses. O bebê de vinte dias vira um homem de vinte anos, e a árvore ganha um adulto que não existiu.
+  1. Antes de aceitar a idade num óbito, faça a conta: ela cabe no casamento dos pais e nos irmãos?
+  2. Não cabe? Leia a idade na imagem, por extenso.
+  3. Procura uma criança que a família diz que morreu pequena? Tire a idade e o ano de nascimento da busca. Deixe os pais, o lugar e o ano do óbito.
+
+  Exemplo inventado: no índice, Simão Jatobá morre com "20 anos" em 1942. Os pais casaram em 1940. São vinte dias. *Engana:* pode ser também filho de um casamento anterior, com a mesma idade de verdade. Testado em dezembro de 2026, num óbito paulista: o índice dava anos, e a imagem dizia dias. Dica de [viniciusdsandrade](https://github.com/viniciusdsandrade), no [PR 333](https://github.com/jotage0410/genealogia-brasil/pull/333).
 - **O mesmo registro pode ter dois índices, e só um abrir a imagem.** O índice abriu sem "Ver o documento original"? Antes de marcar "só índice", refaça a busca por outro caminho: pelo cônjuge, pelos pais, ou só com sobrenome, lugar e ano. Veio outra linha com a mesma data e o mesmo número de termo? Abra: ela pode ter a imagem.
 
   Exemplo inventado: o óbito de Bento Jatobá, de 1957, aparece em duas linhas. A que veio pela busca do nome dele não tem imagem; a que veio pela busca da esposa, Rita Curió, abre a certidão. *Engana:* nem todo registro tem a segunda linha, e data igual com termo diferente é outro registro. Testado em 28/12/2026, em um óbito de São Paulo. Dica de [almeidafb](https://github.com/almeidafb), no [PR 117](https://github.com/jotage0410/genealogia-brasil/pull/117).
 - **Curinga com "exato" no campo vizinho pode dar zero.** Num teste, `Bent*` com `Jatobá` exato deu zero, e `Bento` com `Jatobá`, os dois exatos, trouxe dezesseis. Em outro teste, curinga e "exato" juntos funcionaram. O zero vem sem aviso: antes de acreditar, tire o "exato" ou o curinga e refaça.
 - **A busca exige sobrenome.** Só com primeiro nome, mesmo com lugar exato e janela de dez anos, ela responde "Inclua o sobrenome para evitar esta mensagem" e não devolve nada. O mesmo no texto completo. Quando você tem o primeiro nome e a cidade, mas o sobrenome pode sair de dez jeitos no índice, faça uma busca para cada grafia, ou filtre lugar e ano com um sobrenome comum e leia a lista inteira procurando o primeiro nome.
+- **Dentro de um filme, `*` no lugar do sobrenome costuma passar.** Serve quando o sobrenome está errado no índice, ou quando o batismo só diz o primeiro nome. Pegue no catálogo o número do filme da paróquia e abra, trocando FILME e NOME: `https://www.familysearch.org/pt/search/record/results?q.filmNumber=FILME&q.fatherGivenName=NOME*&q.fatherGivenName.exact=on&q.surname=*&count=100`. Leia a lista toda, olhando o nome da mãe, e confira na imagem. Com a mãe é igual, com `q.motherGivenName`.
+
+  Exemplo inventado: o livro diz "filho de Bento Jatobá e de Rita", e o índice juntou tudo em "Jatobae". Jatobá dá zero no filme, e o pai `Bent*` mostra a criança. *Engana:* às vezes o site pede o sobrenome mesmo assim, e aí é tentar de novo. Nome comum em filme grande traz lista comprida, e zero não prova nada. Testado em 30/12/2026: o sobrenome deu zero, e o primeiro nome do pai trouxe 54, um deles o certo. Dica de [stormofsteel](https://github.com/stormofsteel), na issue [669](https://github.com/jotage0410/genealogia-brasil/issues/669).
+- **O registro pode estar na coleção de outro estado.** Nascimentos de [Veranópolis (RS)](../fontes/rio-grande-do-sul.md#colônias-italianas-chegada-lote-e-os-quatro-avós) e de [São José dos Pinhais (PR)](../fontes/parana.md#cuidados-daqui) estão, por engano, na do Rio de Janeiro. Deu zero com o estado no filtro? Tire o lugar e a coleção e refaça. Dica de [rafaelperoco](https://github.com/rafaelperoco), na issue [667](https://github.com/jotage0410/genealogia-brasil/issues/667).
 - **No texto completo, nome de cidade solto não filtra a cidade.** Somar `+Cidade` ao sobrenome parece restringir, mas o texto completo procura a palavra em qualquer lugar da folha, e muita cidade brasileira tem o nome repetido em avenida, praça, bairro e fazenda de outros municípios. Num teste de 28/12/2026, um sobrenome somado a um município do ABC devolveu 1.270 resultados, e a primeira página inteira era de um cartório a 400 km dali, que fica numa avenida com o nome daquele município. Para filtrar lugar, use o painel **Local**, à esquerda dos resultados. Dica de [araujogbs](https://github.com/araujogbs), no [PR 102](https://github.com/jotage0410/genealogia-brasil/pull/102).
 - **Frase de duas palavras entre aspas pode ser recusada.** `+"Bento Jatobá"` às vezes volta com "Inclua o sobrenome para evitar esta mensagem", enquanto `+"Bento" +"Jatobá"` e `+"Bento Jatobá Curió"`, de três palavras, passam. Se for recusada, separe em duas palavras, com aspas em cada uma. Aí elas podem ser de pessoas diferentes da mesma folha. Dica de [araujogbs](https://github.com/araujogbs), no [PR 102](https://github.com/jotage0410/genealogia-brasil/pull/102).
+- **Sobrenome repetido no índice.** O escrivão escrevia o sobrenome na margem e de novo no texto, e a leitura automática pode juntar os dois: "Bento Jatobá Jatobá". Com o sobrenome marcado como exato, ele não aparece: desmarque. Em casamento escrito à mão, o índice também pode acertar os noivos e errar os pais. Exemplo inventado: na lista, Bento Jatobá é filho de gente desconhecida, e na imagem estão os pais certos. Testado em 29/12/2026, em casamentos e óbitos do Sul: não descarte um registro pelos pais da lista sem abrir a imagem. Dica de [joaoschlickmann](https://github.com/joaoschlickmann), no [PR 312](https://github.com/jotage0410/genealogia-brasil/pull/312).
+- **Sant'Anna partido em "S, Anna".** O padre escrevia "S. Anna", e o índice pode guardar o sobrenome com vírgula. Com "exato" no sobrenome do pai, o registro some.
+  1. Busque pelo filho com os dois pais, sem marcar "exato" em nada.
+  2. No pai, use o outro sobrenome dele, sozinho ou junto: `Jatobá` ou `Jatobá de Sant'Anna`. Não use só `Sant'Anna`.
+  3. Repita com o pai de sobrenome só `Anna`.
+  4. Abra a imagem e leia o nome do pai nela.
+
+  Exemplo inventado: Rita, filha de "Bento Jatobá S, Anna" e Maria Curió, aparece com o pai `Bento Jatobá` e some com `Bento Sant'Anna`. *Engana:* sem "exato" vêm milhares de resultados, então leia só a primeira página. A tabela embaixo da imagem pode vir sem o pai, mesmo quando a ficha traz. Testado em 29/12/2026, num casamento de igreja em Sergipe: veio em primeiro com o outro sobrenome, sozinho ou junto, e com `Anna` veio na primeira página. Com `Sant'Anna` sozinho, não estava entre os 100 primeiros. Com "exato", zero. Dica de [jadsonalmeidac2-netizen](https://github.com/jadsonalmeidac2-netizen), no [PR 491](https://github.com/jotage0410/genealogia-brasil/pull/491).
+- **Casamento guardado no ano "1000".** Quando o índice erra o ano e corta o sobrenome, a busca por nome e década dá zero. Procure o noivo ou a noiva no [texto completo](#as-quatro-buscas): pode vir a linha do [índice no começo do livro](#o-índice-no-começo-do-livro), com o número da folha. Exemplo inventado: o casamento de Rita Curió, de 1952, está no ano "1000". O texto completo acha o nome dela no índice do livro, com "fl. 86". Testado em 29/12/2026, em um livro de cartório dos anos 1950. Dica de [joaoschlickmann](https://github.com/joaoschlickmann), no [PR 312](https://github.com/jotage0410/genealogia-brasil/pull/312).
+- **Noivo viúvo: a esposa que morreu pode sair como mãe dele.** O índice às vezes põe a primeira mulher no lugar da mãe, ou a mãe no lugar do pai. Abra a imagem e leia a frase inteira: "viúvo de" é uma pessoa, "filho de" é outra. Exemplo inventado: no índice, a mãe de Bento Jatobá é Rita Curió; no livro está "Bento Jatobá, viúvo de Rita Curió". *Engana* porque o assento de viúvo muitas vezes não diz os pais: aí o campo fica em branco, e o caminho é [o casamento anterior](01-caminhos.md#k-acrescentados-depois). O mesmo acontece em [Portugal](11-imigrantes.md#portugal-chegar-na-foto-do-livro-da-igreja). Visto em dezembro de 2026, em dois casamentos de um homem só, em São Paulo: serve de alerta, não de regra. Dica de [rafaelss95](https://github.com/rafaelss95), no [PR 636](https://github.com/jotage0410/genealogia-brasil/pull/636).
 
 ## A busca não acha: folheie pela transcrição
 
@@ -159,7 +320,9 @@ Serve quando o padre escreveu "ignoram-se os avós", ou quando a máquina leu ma
 
 **A página terminou de carregar?** A busca de texto completo mostra (0) enquanto ainda procura, às vezes por mais de 20 segundos. Barras cinzas no lugar da lista querem dizer "espere". O zero de verdade traz uma frase dizendo que não há resultados, na língua da página ("No Results Found", em inglês). Visto em 28/12/2026. Dica de [henriquedpl](https://github.com/henriquedpl), no [PR 85](https://github.com/jotage0410/genealogia-brasil/pull/85).
 
-**Terminou e deu zero, ou "Inclua o sobrenome para evitar esta mensagem" com o sobrenome escrito?** Recarregue a mesma página 5 a 10 segundos depois, sem mudar nada. Na primeira carga isso acontece muitas vezes, e na segunda vêm os resultados. Um zero do texto completo só vale depois de recarregar. Exemplo inventado: `+"Bento Jatobá" +Curió` dá zero; a mesma página, recarregada, traz três folhas. Visto várias vezes em 28/12/2026.
+Na busca de registros, olhe o **título da aba**: só leia a lista quando ele virar "Resultados da pesquisa - nome - Página 1 de N". Sem "Página" no título, a busca ainda roda ou está mesmo vazia. Exemplo inventado: a tela diz (0) por seis segundos, e depois o título mostra "Página 1 de 12". Testado em 28/12/2026: quatro buscas lidas cedo demais pareciam vazias, e uma delas tinha mais de um milhão de resultados. Dica de [FellipeMAF](https://github.com/FellipeMAF), na issue [193](https://github.com/jotage0410/genealogia-brasil/issues/193).
+
+**Terminou e deu zero, ou "Inclua o sobrenome para evitar esta mensagem" com o sobrenome escrito?** Recarregue a mesma página 5 a 10 segundos depois, sem mudar nada. Na primeira carga isso acontece muitas vezes, e na segunda vêm os resultados. Continua? Troque `%20` por `+` entre as palavras do endereço: a mesma busca às vezes passa ([issue 193](https://github.com/jotage0410/genealogia-brasil/issues/193)). Um zero do texto completo só vale depois de recarregar. Exemplo inventado: `+"Bento Jatobá" +Curió` dá zero; a mesma página, recarregada, traz três folhas. Visto várias vezes em 28/12/2026.
 
 O zero pode ser da busca, e não do livro. Quando você tem motivo para achar que a pessoa está naquele livro, faça nesta ordem:
 
@@ -171,6 +334,8 @@ O zero pode ser da busca, e não do livro. Quando você tem motivo para achar qu
 4. **Sobrenome raro?** Faça a lista de como ele pode sair errado, a partir do primeiro achado: letra trocada, letra a mais, palavra partida no fim da linha.
 5. **Passe para o texto completo**, com o nome entre aspas e a cidade: `+"Nome Completo" +Cidade`. Um óbito que deu zero na busca por nome com a cidade veio em primeiro lugar assim, em 27/12/2026.
 6. **Leia folha por folha** os anos que importam. Dois papéis fortes da nossa pesquisa só saíram assim.
+
+**Sobrenome com til ou acento: desconfie do zero.** O texto completo procura no que a máquina leu da imagem, e em letra manuscrita o til e os acentos são o que ela mais erra. **Brandão** vira **Brando**, **Conceição** vira **Conceicao** ou **Conceiçao**. Antes de aceitar o zero, busque também a forma **sem acento e sem til**, a forma **truncada** do jeito que a máquina erraria, e um **nome próprio raro** da mesma pessoa no lugar do sobrenome. Exemplo inventado: o livro traz "Rita Curió Jatobá", a máquina leu "Rita Curio Jatoba", e a busca pela forma certa dá zero. A busca por "Curio" acha. *Engana* porque a forma sem acento traz muito mais ruído, inclusive espanhol e português de Portugal: some o lugar ou o ano para apertar. Testado em 29/12/2026: um assento que eu já tinha **aberto e lido na imagem**, com o sobrenome escrito com til, não aparecia na busca por esse sobrenome. Falta anotar qual das outras formas traz o registro. Dica de [araujogbs](https://github.com/araujogbs), no [PR 230](https://github.com/jotage0410/genealogia-brasil/pull/230).
 
 **No texto completo, dentro de um filme, teste também o contrário.** Ali já vimos o zero sumir quando se *põe* o ano:
 1. Busque o sobrenome com o número do filme, sem ano.
@@ -184,6 +349,20 @@ Exemplo inventado: "Jatobá" no filme dá zero. Com o período de 1866 a 1890, t
 **Exemplo inventado:** você procura um filho de Simão Jatobá Curió por volta de 1850. Com o ano, zero. Sem o ano, só "Jatobá" no mesmo filme traz doze. Um deles é "Simão Jatobá Cario", casado com a mesma Rita. É ele.
 
 **Quando engana:** sem o ano aparece gente de outra época, então confira a data na página. Por período, fica de fora o registro que o site não datou: para esse, só dentro do filme. Sobrenome comum só rende dentro de um filme. E zero que você teve com filtro de ano, no passado, precisa ser refeito.
+
+### O catálogo deu zero? A busca de Imagens é outra base
+O catálogo (`/search/catalog`, campo Lugar) e a busca de Imagens (`/records/images/search-results`, caixa Place) **não leem o mesmo acervo**. Cidade que o catálogo não conhece pode ter centenas de grupos de imagem, e livro que está no catálogo pode não ter imagem nenhuma on-line.
+
+1. Busque a cidade no catálogo, pelo campo Lugar.
+2. Deu zero? Busque a **mesma cidade** na busca de Imagens.
+3. Faça o contrário também: livro que apareceu no catálogo nem sempre aparece em Imagens.
+4. Nos dois, teste o estado inteiro antes de aceitar o zero. Se o estado responde, a busca está funcionando e o zero é da cidade.
+
+**Exemplo inventado:** a cidade onde morava Bento Jatobá dá **zero** no catálogo, sem uma obra sequer, e **684 grupos de imagens** na busca de Imagens, quase todos processos de cartório judicial. Quem parou no catálogo perdeu o acervo inteiro.
+
+**Testei** em 29/12/2026, numa pesquisa real, nas duas cidades vizinhas que me interessavam, com o estado inteiro como teste de cobertura: o estado devolveu 49 obras no catálogo, o que mostra que a busca funcionava e o zero era mesmo da cidade.
+
+**Quando engana:** livro listado no catálogo pode estar sem imagem on-line, ou só abrir num centro do FamilySearch. E nenhum dos dois mostra o que a paróquia ou o cartório nunca deixou filmar. Dica de [araujogbs](https://github.com/araujogbs), no [PR 245](https://github.com/jotage0410/genealogia-brasil/pull/245).
 
 ### O registro pode estar na ficha de um parente
 O índice às vezes grava o ano ou um nome errado, e aí nenhuma busca por nome, lugar e década acha o registro. Mas alguém pode ter anexado esse registro a uma ficha da árvore coletiva.
@@ -200,6 +379,8 @@ O índice às vezes grava o ano ou um nome errado, e aí nenhuma busca por nome,
 
 Testado em 28/12/2026, uma vez: duas buscas por nome, lugar e década tinham dado zero para um casamento civil da década de 1920; ele estava entre as fontes da ficha do pai do noivo, com o século errado no índice. Dica de [dantba](https://github.com/dantba), no [PR 133](https://github.com/jotage0410/genealogia-brasil/pull/133).
 
+**Olhe também a aba Colaborar da ficha.** Quem pesquisou antes pode ter deixado ali a transcrição de um registro com o link da imagem, sem anexar nada em Fontes. Exemplo inventado: a ficha de Rita Curió não tem fonte nenhuma, mas uma nota em Colaborar copia o batismo dela e dá o endereço da foto. *Engana* porque a transcrição é de outra pessoa: abra a imagem. Visto em 29/12/2026, em uma ficha. Dica de [Avila237](https://github.com/Avila237).
+
 ## O índice deste livro serve? Faça a conta
 Antes de aceitar um zero, veja quanto do livro está no índice:
 
@@ -213,6 +394,22 @@ Antes de aceitar um zero, veja quanto do livro está no índice:
 **O que voltou no teste, em 27/12/2026:** num livro de casamentos de Viçosa, em Alagoas (filme 005536559), só 4 de 10 casais lidos no papel vieram na busca. No texto completo, nenhum dos 2 testados.
 
 **Quando engana:** a grafia pode ser outra no índice, então a conta pode ser um pouco melhor do que parece. E vale só para aquele livro: o vizinho pode estar bem indexado. Dica de [Slayther13](https://github.com/Slayther13), no [PR 50](https://github.com/jotage0410/genealogia-brasil/pull/50).
+
+### O teste da Maria: a máquina leu este livro? E até que ano?
+Antes de acreditar num zero, procure uma palavra que **tem** de existir ali. Em livro brasileiro de igreja ou de cartório, "Maria" serve quase sempre. São dois minutos, sem abrir imagem nenhuma.
+
+**No texto completo, para um livro só.** Busque `Maria` dentro do filme, com `q.text=Maria&q.groupName=000000000`.
+
+- Vieram dezenas? A máquina leu o livro, e o zero do seu sobrenome passa a dizer alguma coisa.
+- Veio zero, mesmo depois de recarregar? A máquina não leu. Nenhum zero dali vale: só folheando.
+
+**No índice, para uma cidade.** Busque o primeiro nome `Maria` com a cidade e **um ano por vez**: `q.givenName=Maria&q.birthLikePlace=CIDADE&q.birthLikeDate.from=1925&q.birthLikeDate.to=1925`. Anote quantas vieram em cada ano. Onde a conta despenca, o índice acaba. O site pediu "Inclua o sobrenome"? Ponha um sobrenome comum, o mesmo em todos os anos.
+
+**Exemplo inventado:** "Jatobá" dá zero num livro de nascimentos. "Maria" também. O problema é do livro, e não do Bento: ele entra na fila de folhear. No índice da cidade, "Maria" dá 380 em 1924, 90 em 1926 e nenhuma em 1929, o ano em que Rita nasceu. O zero dela não quer dizer nada.
+
+**O que voltou no teste, de 25 a 27/12/2026:** em sete livros, "Maria" deu zero, e em nenhum deles o zero dos sobrenomes valia. Num volume de 1810 a 1818, deu 101 páginas, e ali o zero dos outros nomes pesou. No índice de um município de Sergipe, "Maria" deu 405 fichas de nascimento em 1925, 101 em 1926 e nenhuma em 1927, 1938 e 1951.
+
+**Quando engana:** ano com conta baixa pode ser livro pela metade, e não o fim do índice: teste mais dois ou três anos. E o índice e o texto completo são bases separadas. Num livro de óbitos, o texto deu zero para todos os sobrenomes de uma família, e o índice do mesmo livro tinha dez registros dela. Faça o teste nos dois. Dica de [viniciusdsandrade](https://github.com/viniciusdsandrade), no [PR 303](https://github.com/jotage0410/genealogia-brasil/pull/303).
 
 ### A imagem para num ano, o índice vai muito além
 Para uma cidade, "o que o FamilySearch tem" são **duas coisas**, e elas não cobrem os mesmos anos:
@@ -231,6 +428,19 @@ Isso tem duas consequências. Dá para achar o registro no índice e **não ter 
 **O que voltou no teste, em 28/12/2026:** numa cidade onde as imagens de óbito param em julho de 1975, uma busca por óbitos de 1978 a 1992 com um sobrenome comum devolveu 253.
 
 **Quando engana:** o índice é leitura de máquina e erra muito em data e grafia. Ele serve para achar, não para provar. E a conta vale para aquela cidade: a vizinha pode estar coberta de outro jeito. Dica de [araujogbs](https://github.com/araujogbs), no [PR 97](https://github.com/jotage0410/genealogia-brasil/pull/97).
+
+### Censo: quem morava na mesma casa
+Serve quando o índice de um censo ou de uma lista de moradores traz só pessoas soltas, sem dizer quem é pai, mãe ou filho.
+
+1. Ache uma pessoa e anote o código do registro, que vem depois de `1:1:` no endereço.
+2. Na mesma coleção, busque os outros sobrenomes que você espera naquela casa.
+3. Compare os códigos. Só o fim muda (`BP4`, `BP7`, `BPC`)? Eles podem ter entrado no índice um atrás do outro, na ordem do papel.
+4. Abra a imagem e ponha `?view=index` no fim do endereço. O painel lista os nomes daquela folha em ordem, e você vê onde a casa começa e acaba.
+5. Leia a imagem. O código parecido é pista, e quem prova é a folha.
+
+Exemplo inventado: Bento Jatobá e mais cinco pessoas têm códigos quase iguais. No painel, as seis estão em fila, e depois vem Gaspar Sabiá, chefe da casa seguinte.
+
+*Engana:* a casa pode ficar dividida entre duas folhas, então veja também a seguinte. E estar em fila não é ser parente: criado e hóspede entram junto. Testado em 29/12/2026 em dois censos da mesma cidade: nos dois, a imagem confirmou a casa. Dica de [benjenheiro](https://github.com/benjenheiro), na issue [394](https://github.com/jotage0410/genealogia-brasil/issues/394).
 
 ### O livro que a busca nunca leu
 Há livro aberto, com foto, que não tem transcrição. A busca de texto completo não passa por ele e não avisa. O zero dela não vale para esse livro.
@@ -286,6 +496,19 @@ A conta de cima mede o índice. Esta mede a **transcrição**, o texto que a bus
 3. Leia a margem: ela traz os nomes.
 4. O assento começa ou acaba no corte da página? Abra a imagem vizinha.
 
+### Óbito fora do índice: vá ao livro pelo lugar e pelo dia
+Serve para achar, ou descartar, um óbito que a busca por nome não traz, quando você sabe mais ou menos o dia e a região.
+
+1. Em [Imagens](https://www.familysearch.org/pt/records/images/), escolha o município e o ano. Veja a lista de livros, com as datas de cada um.
+2. Abra o livro e escreva um número do meio no campo da imagem. Leia a data e vá dividindo ao meio até cair no dia.
+3. Leia uma semana para cada lado. O óbito pode ter sido registrado dias depois da morte.
+4. Não está? Repita no município vizinho. Quem morre em hospital costuma ser registrado onde fica o hospital, e não onde morava.
+5. Anote cada livro com os dias lidos, mesmo sem achar.
+
+Exemplo inventado: Bento Jatobá morreu em março de 1968, segundo a família. Lidos quatro livros de dois municípios vizinhos em volta do dia, ele não está em nenhum. Ou a data está errada, ou o registro é de outra cidade.
+
+*Engana* porque a data no título do livro pode estar errada: um dizia só agosto e trazia maio. O livro de um distrito pode estar com o nome do município antigo. E há lugar em que a lista só mostra processo da Justiça, sem livro de cartório. Testado em 27/12/2026, em cinco livros dos anos 1970 da Baixada Fluminense: deu para descartar, não para achar. Dica de [rodrigoleonessa](https://github.com/rodrigoleonessa).
+
 ### Filme com vários livros: ache onde cada um começa
 Um filme de cartório pode juntar dez ou mais livros, com milhares de imagens. Você tem o número do livro e da folha, tirados da margem de outro registro (caminho 115 de [caminhos](01-caminhos.md), do [PR 114](https://github.com/jotage0410/genealogia-brasil/pull/114)), e precisa chegar lá sem passar imagem por imagem.
 
@@ -302,6 +525,34 @@ Um filme de cartório pode juntar dez ou mais livros, com milhares de imagens. V
 **Quando engana:** o cadeado no cartão de abertura não quer dizer livro fechado: as páginas seguintes podem abrir. Miniatura cinza pode ser só a grade carregando; espere antes de contar como troca de livro. Entre um livro e outro pode haver páginas de índice do livro anterior: abra uma para saber onde está. E o número do livro no cartório não é a ordem dele no filme: confira pelo ano.
 
 Testado em 28/12/2026, num filme de óbitos de registro civil da Paraíba, com 3.318 imagens e 16 livros: a folha anotada na margem de um casamento estava 14 imagens depois do começo do livro, e o óbito, que a busca por nome e o texto completo não achavam, estava no verso dela. Dica de [dantba](https://github.com/dantba), no [PR 133](https://github.com/jotage0410/genealogia-brasil/pull/133).
+
+**Sem cartão "FIM" entre um livro e outro.** Em filme de igreja, dois livros podem vir colados, sem cartão nem cadeado, e com anos que se cruzam: um de 1871 a 1893, depois outro que volta a 1871. Quem olha só o fim do filme acha que ele para no último ano que viu. Para achar a divisa:
+
+1. No catálogo, leia a coluna **Filme**: "Item 2", "Items 3-5". Os itens estão na ordem em que aparecem no filme, e a nota de cada um diz os anos.
+2. Abra uma imagem solta com `&i=` e passe o mouse na aba do navegador. O título traz um código `wc=...%2C372022601`. O último número é o do livro: muda quando o livro muda. Compare imagens afastadas e vá cortando o trecho ao meio até achar onde o número troca.
+3. Ou abra a imagem pelo link curto dela (`https://www.familysearch.org/ark:/61903/3:1:...`, sem o resto). Em cima aparece a trilha `Lugar › Paróquia › nome do livro`, e o contador passa a contar dentro do livro ("Imagem 147 de 217").
+4. Dentro do livro, siga pela numeração dos assentos, que o padre recomeça a cada ano, e pelo ano escrito no meio da página. Não se guie pelas datas do **Índice de imagens**: ali aparecem anos como "0245".
+
+**Exemplo inventado:** o batismo de Bento Jatobá é de 1891. A imagem 750 do filme é de 1887 e as últimas têm cadeado. O catálogo mostra que o item 2 vai de 1871 a 1893. A imagem 251 tem o número 372022601 e a 331 tem 372032601: o livro troca entre as duas, e 1891 está na 260.
+
+**Quando engana:** o código só aparece no título da aba, e algumas imagens abrem com "Não é possível exibir a imagem". Abrir pelo link curto resolve. Itens do mesmo ano em livros diferentes, como batismos de livres e de filhos de escravizadas, podem ter numeração própria: leia o título da página.
+
+Testado em 29/12/2026, num filme paroquial de 761 imagens com três livros de batismo: entre o item 1 e o 2 havia cadeados, entre o 2 e o 3 não havia nada, e o código mudou entre as imagens 290 e 331. Dica de [marproducoes](https://github.com/marproducoes).
+
+### A margem do óbito leva ao casamento, e a do casamento confirma
+O óbito de quem morreu casado costuma dar só os pais do falecido. O casamento dá os pais dos dois. Quando a busca por nome não acha o casamento, a margem do óbito pode dizer em que livro ele está (é o caminho 115 de [caminhos](01-caminhos.md), no sentido contrário ao do exemplo de lá).
+
+1. Abra a imagem do óbito e leia a margem. Além do talão, o oficial às vezes escreve "tem registro de casamento no livro N, fls. X". No texto, "casado neste cartório" já avisa que o casamento é dali.
+2. Ache o livro N no filme de casamentos (veja a seção acima, do filme com vários livros).
+3. **Não confie no número da folha da margem.** Ele é escrito depressa. Antes de folhear, veja se o livro tem [índice no começo](#o-índice-no-começo-do-livro) ou [no fim](#o-índice-no-fim-do-livro) e procure o primeiro nome do noivo: a folha do índice é a que vale.
+4. Leia o casamento e, depois, as duas margens dele. O cartório anota ali a morte de cada um, com livro e folha. Se a do noivo aponta a folha do óbito de onde você saiu, é o mesmo homem, e não um homônimo.
+5. O assento continua? A mesma página pode ter sido filmada duas ou três vezes seguidas, com exposições diferentes. Passe as repetidas: a continuação está na primeira imagem diferente.
+
+**Exemplo inventado:** o óbito de Tibúrcio Jatobá, de 1953, traz na margem "tem registro de casamento no livro 9". No índice do começo do livro 9, letra T: "Tibúrcio Jatobá e Rita Curió, f. 80 a 81". Na folha 80, o casamento de 1926 dá os pais dos dois, e a margem diz "o contraente faleceu, livro C-15, fls. 12": a mesma folha do óbito.
+
+**Quando engana:** a margem dizia "fls. 21" e o casamento estava na folha 214, como mostrou o índice do livro. O índice do livro pode ser incompleto: num deles a letra S tinha três casais. O índice por nome do site, quando tem o casamento, pode trazê-lo com a década e o sobrenome errados; um de 1908 estava como 1938, com outro sobrenome, e só a margem do óbito levou a ele. E a margem do casamento pode mandar para uma folha de óbito que não é a certa: confira pelo dia.
+
+Testado em 29/12/2026, num cartório do sertão da Paraíba, em três casais: os três casamentos estavam fora da busca por nome ou com o ano errado nela, e nos três a margem do casamento devolveu a folha do óbito. Dica de [dantba](https://github.com/dantba).
 
 ### Livro "desordenado": mapeie os anos antes de ler
 No catálogo, muitos livros aparecem como "desordenado : falta anos". Antes de ler página por página, descubra que anos o livro tem. Assim você não gasta horas num livro que nem tem o ano procurado.
@@ -356,6 +607,51 @@ O mesmo livro pode ter sido filmado duas vezes, com números diferentes. A folha
 
 **Quando engana:** a outra cópia também pode ter pulado a folha. Funcionou em dois livros de casamento do Agreste de Pernambuco, em 26 e 27/12/2026; num deles, o fim do livro, fechado numa cópia, abria na outra. Dica de [Lucasilva999](https://github.com/Lucasilva999), no [PR 84](https://github.com/jotage0410/genealogia-brasil/pull/84).
 
+### Livro com período longo que só tem as duas pontas
+Um item de microfilme pode trazer no título um intervalo de vinte anos (por exemplo, `"1814 a 1835"`) com poucas dezenas de imagens porque encadernou juntos dois cadernos curtos das datas extremas, sem nenhuma folha dos anos do meio — enquanto os cadernos intermediários estão em outros itens do mesmo rolo.
+
+1. Quando o intervalo de anos parecer grande demais para o total de imagens do item (como vinte anos de batismos de uma matriz em menos de cem imagens), abra uma folha do começo, duas do meio e uma do fim antes de confiar na cobertura.
+2. Repare se, no meio do volume, a data salta de um caderno recente direto para outro muito mais antigo (por exemplo, de `1838` na página esquerda para `1815` na página direita).
+3. Se houver salto, liste todos os itens do mesmo microfilme em `familysearch.org/pt/records/images/search-results?page=1&imageGroupNumbers=000000000` (trocando pelos nove algarismos do filme): os cadernos dos anos do meio costumam aparecer logo acima ou abaixo, como itens separados do mesmo rolo.
+
+**Exemplo inventado:** na Vila do Ipê, um item do filme mostra *"Batismos jun. de 1814 — jan. de 1835"* com 92 imagens, parecendo cobrir o nascimento de Bento Jatobá em `1824`. Ao abrir o meio do livro, a Imagem 62 salta direto de maio de `1838` para fevereiro de `1815` (zero folhas entre `1816` e `1834`); listando o filme inteiro por `imageGroupNumbers=`, aparece outro item do mesmo rolo (*"mar. de 1820 — ago. de 1824"*, 93 imagens), que é onde realmente está o caderno de `1820` a `1824`.
+
+**Quando engana:** em capelas rurais pequenas ou freguesias recém-criadas, oitenta ou noventa imagens podem cobrir vinte anos seguidos sem salto; quem decide é sempre conferir as datas nas folhas do meio do livro. Testado em 29/12/2026 num item paroquial do século 19 catalogado como `"1814 a 1835"` (92 imagens), onde todas as folhas abertas eram apenas de `1835–1838` e `1814–1815`, enquanto os cadernos de `1816–1821` e `1820–1824` estavam nos itens vizinhos do mesmo filme. Dica de [davimaciel1](https://github.com/davimaciel1), no [PR 214](https://github.com/jotage0410/genealogia-brasil/pull/214).
+
+### Folhas lavadas por água ou ilegíveis: conferir o item vizinho que sobrepõe os mesmos meses
+Quando um livro paroquial apresenta um bloco de páginas lavadas por umidade, rasgadas ou manchadas bem no ano procurado, os mesmos meses podem ter sobrado em tinta legível num item vizinho do mesmo rolo de microfilme (por exemplo, um caderno de desobrigas das capelas ou o livro imediatamente anterior, que só encerrou meses depois da abertura do livro novo).
+
+1. Liste todos os itens do mesmo microfilme em `familysearch.org/pt/records/images/search-results?page=1&imageGroupNumbers=000000000` (trocando pelos nove algarismos do filme).
+2. Compare a data final do item imediatamente anterior e a data inicial dos itens seguintes ou paralelos. O livro novo às vezes começa meses antes de o velho acabar.
+3. Abra as páginas sobrepostas e **leia a imagem folha por folha, mesmo quando a aba de índice estiver vazia**: em páginas com tinta forte vazando do verso, a transcrição automática costuma deixar a folha com zero nomes indexados ou trocar letras do sobrenome, embora o manuscrito esteja legível a olho nu.
+
+**Exemplo inventado:** na Vila do Ipê, o Livro 4 de Batismos (*"jun. de 1823 — fev. de 1837"*) tem todas as 28 páginas de dezembro de `1823` a março de `1825` lavadas por água, apagando `1824` inteiro. Listando o filme por `imageGroupNumbers=`, o item anterior (*"mar. de 1820 — ago. de 1824"*) sobrepõe quinze meses (`jun/1823` a `ago/1824`) em papel seco e tinta preta legível, e devolve oito dos doze meses que pareciam perdidos. Em algumas dessas páginas o índice automático está em branco.
+
+**Quando engana:** a sobreposição pode cobrir só parte do trecho danificado (por exemplo, até agosto, deixando setembro a dezembro sem segunda via) ou reunir apenas cadernos de desobriga das capelas rurais sem repetir todos os batismos da sede. Se a pessoa não aparecer nos meses resgatados, anote no diário quais meses exatos continuam sem segunda via. Testado em 29/12/2026 num microfilme paroquial do século 19, resgatando oito meses seguidos de `1824` (19 aberturas legíveis, duas delas sem nenhum índice automático). Dica de [davimaciel1](https://github.com/davimaciel1), no [PR 225](https://github.com/jotage0410/genealogia-brasil/pull/225).
+
+### O livro de casamentos que é de fianças de banhos
+Serve quando o livro antigo de "Casamentos paroquiais" é fino, cobre muitas décadas e o casal não está nele. Pode não ser o livro de casamentos, e sim o **Livro de Termos de Fiança de Banhos** da Vigairaria da Vara. Banhos são os proclamas: o noivo que vinha de fora dava um fiador e prometia trazer os papéis da terra dele.
+
+1. Leia o começo dos assentos. "Termo de Fiança", com prazo de dois ou três meses para apresentar os "Banhos Corridos", quer dizer livro de fianças.
+2. **O casal não está ali? Isso não quer dizer que não casou.** Só entrava noivo de **outra freguesia**, ou viúvo que tinha de provar a viuvez. Quem era da terra ia direto para o livro de casamentos. Se ele se perdeu, procure na freguesia da noiva, no batismo do primeiro filho e nas dispensas da diocese.
+3. **Leia todos os termos, até as assinaturas.** Fiador e testemunha assinavam de próprio punho. O termo diz também o sítio onde moravam e a freguesia de onde vinham os papéis.
+
+**Exemplo inventado:** o catálogo mostra "Batismos, Casamentos paroquiais, 1780 a 1843", com 100 imagens. Da 2 à 17 há só termos de fiança, e o resto são batismos. Bento Jatobá e Rita Curió, os dois nascidos na vila, não estão ali. Mas o tio Inácio Jatobá assina na 16, como testemunha de um vizinho.
+
+**Quando engana:** depois das fianças pode haver um pedaço do livro de casamentos de verdade, encadernado junto. Folheie até o fim. Testado em 29/12/2026, num volume de 100 imagens, de 1780 a 1843: tudo o que havia de antes de 1844, 31 páginas, era de fianças, com assinaturas de 1810 e 1822. Dica de [davimaciel1](https://github.com/davimaciel1), no [PR 511](https://github.com/jotage0410/genealogia-brasil/pull/511).
+
+### Ano final com o século trocado no catálogo
+Serve quando um livro começado no século 19 anuncia no título um ano final na década de 1950 (como `"Casamentos fev. de 1844 — nov. de 1952, 179 imagens"`), dando a impressão de cobrir mais de cem anos num volume só. Muitas vezes é só um algarismo trocado na catalogação (`1952` no lugar de `1852`), e os livros da segunda metade do século 19 estão guardados em outro microfilme da mesma paróquia.
+
+1. Desconfie quando um livro oitocentista de matriz tem menos de 250 imagens e promete chegar aos anos 1950.
+2. Abra a última folha escrita do volume e leia por extenso o ano do último assento ou do termo de encerramento.
+3. Se o livro parar em `1852` ou `1855`, volte à busca de **Imagens** da cidade e tire qualquer filtro de ano.
+4. Abra os outros microfilmes da mesma paróquia para localizar os volumes seguintes (`Livro 2`, `Livro 3`) que continuam de `1852` em diante.
+
+**Exemplo inventado:** na Matriz de Serra Azul, o Livro 1 de Casamentos aparece como `"fev. de 1844 — nov. de 1952 (179 imagens)"`. Quem procura o casamento de Bento Jatobá e Rita Curió em `1858` acha que ele deveria estar ali e desiste quando vê a imagem 177 parar em novembro de `1852`. Voltando à lista completa da cidade sem filtro de ano, o Livro 3 (`"nov. de 1852 — jan. de 1864"`, 256 imagens) aparece em outro microfilme separado.
+
+**Quando engana:** em capelas rurais muito pequenas ou livros mistos que receberam anotações tardias, um volume único pode mesmo chegar ao século 20; quem decide é sempre ler a data escrita na última folha. E o volume intermediário (`Livro 2`) pode ter se perdido na paróquia, fazendo a numeração pular do `Livro 1` para o `Livro 3`. Testado em 29/12/2026 numa matriz cearense com dois livros catalogados com o século trocado (`"1844–1952"`, que encerra em `04/11/1852`, e `"1848–1955"`, que encerra em `dez/1855`), localizando em outro microfilme da mesma paróquia os livros seguintes de `1852–1864` e `1895–1914`. Dica de [davimaciel1](https://github.com/davimaciel1), no [PR 661](https://github.com/jotage0410/genealogia-brasil/pull/661).
+
 ## Erro 429 não é "não achei"
 Depois de muitas buscas automáticas no mesmo dia, o serviço pode responder **429**, com aviso de que o uso passou da licença do site. A busca não aconteceu: não anote como zero. Sessão vencida é outra coisa (401).
 
@@ -363,10 +659,49 @@ O que fazer: parar as consultas automáticas, anotar no diário como bloqueado e
 
 Exemplo inventado: você procura os filhos de Ana Jatobá e vem 429. Isso não diz nada sobre Ana.
 
-Vimos uma vez, em 28/12/2026, depois de algumas dezenas de buscas. Não sabemos o limite nem quanto tempo leva para liberar. Dica de [virgiliojr94](https://github.com/virgiliojr94), no [PR 190](https://github.com/jotage0410/genealogia-brasil/pull/190).
+Vimos uma vez, em 28/12/2026, depois de algumas dezenas de buscas. Dica de [virgiliojr94](https://github.com/virgiliojr94), no [PR 190](https://github.com/jotage0410/genealogia-brasil/pull/190).
+
+**Quanto esperar.** O site não diz o limite nem o prazo. O que anotamos, de 24 a 26/12/2026:
+
+| O que foi feito | O que veio |
+|---|---|
+| Dez buscas de texto completo seguidas, com 2 a 3 segundos entre elas | 429 na décima primeira |
+| Volta 31 minutos depois, com 6 segundos entre as buscas | 429 de novo, na terceira |
+| Outra noite, com 6 segundos entre as buscas | 429 em dez minutos. Esperar 4 minutos não bastou, nem 38 |
+| 583 páginas numa noite, uma por vez, com uns 10 segundos entre elas | nenhum 429 |
+
+1. Não recarregue na hora. Num dos avisos o próprio site escreveu "Do not keep reloading right now".
+2. Volte depois de 30 minutos, com **uma** tentativa. Falhou? Depois de 1 hora, e depois de 2. Falhou nas três, fica para o dia seguinte.
+3. Enquanto espera, leia um livro que você já achou. Com a busca de texto parada, os livros continuaram abrindo em **Imagens**.
+4. Ao voltar, uma página por vez, com uns 10 segundos entre elas.
+
+Exemplo inventado: às 14h40 a busca por Bento Jatobá deu 429. Você anota "429" no diário e folheia o livro de batismos da Vila do Ipê. Às 15h20 refaz a busca, uma vez só.
+
+*Engana:* a conta é de poucas noites e de uma família só, então serve de ritmo, não de regra. E folhear depressa dá **outro** bloqueio, com pedido de verificação: vimos um na imagem 116 de um livro. Esse, só a pessoa resolve. Dica de [viniciusdsandrade](https://github.com/viniciusdsandrade), no [PR 302](https://github.com/jotage0410/genealogia-brasil/pull/302).
+
+**Vale para qualquer site, e não só para o FamilySearch.** O Antenati, da Itália, mostrou "Sorry, you have been blocked" depois de umas 40 consultas rápidas.
+1. Espace: uma consulta a cada 3 a 5 segundos, sem abrir dezenas de livros seguidos por programa.
+2. Veio 429, 403, "you have been blocked" ou pedido de verificação? Pare **aquele** site por pelo menos 30 minutos. Não recarregue nem procure outro caminho para ele.
+3. Anote o site, a hora e o aviso, e siga em outra fonte.
+4. Volte com uma consulta só. Bloqueou de novo, fica para o dia seguinte.
+
+Exemplo inventado: na 40ª consulta atrás de Bento Jatobá, o Antenati bloqueia. Você anota "Antenati, 22h05", vai para os jornais e volta no outro dia, um livro por vez.
+
+*Engana* porque o limite muda de site para site, e há bloqueio que dura horas. Visto em 29 e 30/12/2026. Dica de [oprprfbio](https://github.com/oprprfbio), na issue [652](https://github.com/jotage0410/genealogia-brasil/issues/652).
 
 ## Porta fechada
 **Antes de desistir, pule da Imagem 1 para a Imagem 2.** Em muitos livros paroquiais abertos por **Imagens**, a Imagem 1 é só a placa preta de identificação do microfilme e mostra "Imagem com restrição" (e, com `?view=fullText`, não abre o painel **Transcrição** ali), enquanto da Imagem 2 até o fim todas as folhas manuscritas abrem grátis em casa, com transcrição (testado em dois volumes do século 19 em 28/12/2026). Se a Imagem 2 e uma folha do meio também mostrarem cadeado, aí o livro está mesmo fechado. Dica de [davimaciel1](https://github.com/davimaciel1), no [PR 187](https://github.com/jotage0410/genealogia-brasil/pull/187).
+
+**Não aparece onde digitar o número da imagem? Entre pela busca por nome.** Serve quando você abre o livro pela lista da coleção e a tela só mostra "Imagem com restrição", sem o campo "Imagem N de 400".
+
+1. Na [busca de registros](https://www.familysearch.org/pt/search/record/results), escolha a mesma coleção. Ponha um sobrenome muito comum, o lugar e um ano do meio do livro.
+2. Clique na câmera ("Ver a imagem") de um resultado. O livro abre no meio. Confira o título.
+3. Quer a tela da coleção, com a tabela de nomes embaixo? Apague o que vem depois do `?` no endereço e escreva `cc=` e o número da coleção. Exemplo: `?cc=2177298`, da igreja de Sergipe.
+4. Digite outro número no campo "Imagem" e folheie a partir dali, até a imagem 2.
+
+Exemplo inventado: o livro de enterros de 1912 a 1923 dá "Imagem com restrição". A busca por "Jesus", com morte em 1915, abre a imagem 96. Dali se chega ao enterro de Bento Jatobá, em 1913.
+
+*Engana* porque só funciona em livro com índice por nome, e em outros livros o cadeado cobre páginas de verdade. A cidade pode vir trocada: um dos livros de Simão Dias aparece como "Estância". E a tabela falha: numa linha ela deixou os pais de fora e trocou dias por anos. Achou a linha, leia a página. Testado em 29/12/2026, em dois livros de óbitos de Simão Dias, em Sergipe, de 1912 a 1933: só a imagem 1 estava fechada, e abriram as de 2 a 400. Dica de [jadsonalmeidac2-netizen](https://github.com/jadsonalmeidac2-netizen), no [PR 513](https://github.com/jotage0410/genealogia-brasil/pull/513).
 
 Imagem realmente fechada ou com aviso de acesso limitado se vê num [centro FamilySearch](https://www.familysearch.org/pt/centers/locator), de graça. Anote filme, item e número da imagem, junte várias e ligue antes de ir. Não tente adivinhar o texto testando palavras na busca.
 
@@ -389,6 +724,17 @@ Testado em 28/12/2026 num livro de notas de Camaquã, no Rio Grande do Sul, de 1
 
 Engana quando tio e sobrinho têm o mesmo nome: veja qual dos dois está presente no cartório. Dá só o intervalo da morte, não o dia. A busca às vezes responde "Try Your Search Again": isso é erro do site, não é zero. Dica de [henriquedpl](https://github.com/henriquedpl), no [PR 146](https://github.com/jotage0410/genealogia-brasil/pull/146).
 
+### Folha fechada no meio: pule e continue
+Em alguns livros, umas folhas soltas mostram "Image Restricted" e as outras abrem. Serve para não parar a leitura cedo, nem dar o livro como lido.
+
+1. Volte para a última imagem que abriu. Na folha fechada, a seta e a caixa do número somem.
+2. Na caixa, escreva o número da imagem **seguinte** à fechada e tecle Enter.
+3. Compare o número do registro antes e depois: a diferença diz quantos ficaram escondidos. Anote no diário.
+
+Exemplo inventado: Bento Jatobá procura um óbito de 1925. A imagem 50 está fechada, a 49 termina no registro 100 e a 51 começa no 102. Só falta ver o 101.
+
+*Engana:* a seguinte também não abre? Pode ser o livro inteiro. Isto não abre a folha fechada: ela só se vê num centro do FamilySearch, se lá abrir. Testado em 29/12/2026, num livro de óbitos do Rio com 203 imagens: quatro estavam fechadas, e as outras abriram. Dica de [ju-bi0207](https://github.com/ju-bi0207), na issue [367](https://github.com/jotage0410/genealogia-brasil/issues/367).
+
 ### Livro que parece aberto
 Um livro pode abrir só em parte, e a busca não avisa. O zero dele vale só para a parte aberta.
 1. Procure o lugar no **Catálogo**, e não só em Imagens. O Catálogo mostra também livros fechados, mas nem sempre põe o cadeado.
@@ -399,3 +745,5 @@ Um livro pode abrir só em parte, e a busca não avisa. O zero dele vale só par
 Exemplo: a lista oferece 90 imagens e o visor diz 360. A parte livre acaba em 1950. O casamento de Rita Curió, de 1955, pode estar no resto.
 
 Engana porque um filme pode juntar vários livros: a diferença nem sempre é cadeado. Abra uma imagem de fora da lista para ver o aviso.
+
+**A lista diz que o livro tem uma imagem só?** Não descarte. Abra e veja o total ao lado de "Imagem", no visor. Confira se o número do grupo e as datas são os mesmos e guarde a referência: mesmo com cadeado, o livro pode abrir num [centro FamilySearch](#porta-fechada). Exemplo inventado: a lista mostra uma imagem no livro do casamento de Bento Jatobá e Rita Curió, e o visor mostra 400. Visto em 29/12/2026, num grupo de casamentos de Pernambuco: uma imagem na lista, "Imagem 1 de 602" no visor e cadeados na grade. O total não diz quantas estão liberadas. Dica de [mellki1](https://github.com/mellki1), na issue [222](https://github.com/jotage0410/genealogia-brasil/issues/222).

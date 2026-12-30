@@ -6,11 +6,13 @@ const L_LARG = 142, L_PAR = 128, L_TRILHO = 9, L_ENTRE = 7; // largura do cartã
 
 const irmaosDe = pos => (PES.get(pos)?.irmaos || []).map((x, i) => ({ ...x, i, pos })).filter(x => x.nivel !== 'pista' || estado.pistas);
 /* Pares: outras pessoas com quem o antepassado teve filhos. A chave é "12:p0". O irmão com `par` igual ao nome desce dessa pessoa. */
-const paresDe = pos => VIVOS.has(pos) ? [] : (PES.get(pos)?.pares || []).map((x, i) => ({ ...x, i: 'p' + i, pos, epar: true })).filter(x => x.nivel !== 'pista' || estado.pistas);
+const paresDe = pos => oculto(pos) ? [] : (PES.get(pos)?.pares || []).map((x, i) => ({ ...x, i: 'p' + i, pos, epar: true })).filter(x => x.nivel !== 'pista' || estado.pistas);
 const doIrm = k => { const [p, i = ''] = String(k).split(':'); return (i[0] === 'p' ? paresDe(+p) : irmaosDe(+p)).find(x => String(x.i) === i); };
 
 /* ---------- Quem é de quem ---------- */
 const idDe = pos => PES.has(pos) && !FORA.has(pos) ? noDe('p' + pos)?.id || null : null;
+/* Primos que casaram entre si: o irmão de um antepassado pode ser antepassado também. A família dele já está no lugar dele: abrir de novo ao lado repetiria a árvore inteira */
+const temLugar = id => { const p = noDe(id)?.pos; return !!p && arvore.C.get(p)?.tipo === 'pessoa'; };
 const seVe = id => { const n = noDe(id); return !!n && (estado.pistas || n.nivel !== 'pista'); };
 /* Os casamentos de alguém, só com quem pode aparecer */
 const familiaDe = id => unioesDe(id).map(u => ({ ...u, par: u.par && seVe(u.par) ? u.par : null, filhos: u.filhos.filter(seVe) })).filter(u => u.par || u.filhos.length);
@@ -31,14 +33,15 @@ const contaDe = (l, um, uma, uns, umas) => { const f = l.every(id => noDe(id).se
 function gruposDe(c) {
   const eu = idDe(c); if (!eu || ePonteiro(c) || arvore.C.get(c)?.tipo !== 'pessoa') return [];
   const r = [], usado = new Set([eu]), tem = q => arvore.C.get(q)?.tipo === 'pessoa', pos = [2 * c, 2 * c + 1].sort((a, b) => ladoDe(c) * (ladoDe(a) - ladoDe(b))), [pai, mae] = [2 * c, 2 * c + 1].map(idDe);
-  const poe = (tipo, dono, u, x) => { const l = u.filhos.filter(id => !usado.has(id) && seVe(id)); l.forEach(id => usado.add(id)); if (l.length) r.push({ c, tipo, dono, par: u.par, itens: l, ...x }); };
+  const poe = (tipo, dono, u, x) => { const l = u.filhos.filter(id => !usado.has(id) && seVe(id) && !temLugar(id)); l.forEach(id => usado.add(id)); if (l.length) r.push({ c, tipo, dono, par: u.par, itens: l, ...x }); };
   const dele = pai || mae, junto = dele && unioesDe(dele).find(u => u.filhos.includes(eu)), dono = [2 * c, 2 * c + 1].find(tem);
   const irmaos = l => contaDe(l, 'irmão', 'irmã', 'irmãos', 'irmãs'), meios = l => contaDe(l, 'meio-irmão', 'meia-irmã', 'meios-irmãos', 'meias-irmãs');
+  if (dono && ePonteiro(dono)) return []; // os irmãos de um casal que se repete ficam só no primeiro lugar
   if (junto) poe(dono ? 'casal' : 'solto', dono, junto, { chave: c + '|casal', sub: [pai, mae].some(q => q && vezes(q) > 1) && junto.par && junto.ordem ? deUniao(unioesDe([pai, mae].find(q => q && vezes(q) > 1)).find(u => u.filhos.includes(eu))) : '' });
   for (const q of pos) if (tem(q) && !ePonteiro(q)) for (const u of unioesDe(idDe(q))) if (u !== junto && !u.filhos.includes(eu)) {
     const par = u.par && seVe(u.par); poe(par ? 'par' : 'so', q, u, { chave: `${c}|${q}-${u.par || ''}`, meio: true, sub: par ? deUniao(u) : `só por parte de ${eMulher(q) ? 'mãe' : 'pai'}` });
   }
-  const l = irmaosDo(eu).map(x => x.id).filter(id => !usado.has(id) && seVe(id)); if (l.length) r.push({ c, tipo: 'solto', itens: l, chave: c + '|solto', sub: '' });
+  const l = irmaosDo(eu).map(x => x.id).filter(id => !usado.has(id) && seVe(id) && !temLugar(id)); if (l.length) r.push({ c, tipo: 'solto', itens: l, chave: c + '|solto', sub: '' });
   return r.map(g => ({ ...g, rot: g.meio ? meios(g.itens) : irmaos(g.itens) }));
 }
 const deUniao = u => !u.ordem ? '' : u.casados ? `do ${u.ordem}º casamento` : `da ${u.ordem}ª união`;
@@ -54,7 +57,7 @@ const famAberta = ch => (estado.abre === true) !== estado.irmX.has('f|' + ch);
 function procuraLado(id) {
   const alvo = noDe(id)?.id; if (!alvo) return null;
   const desce = (c, q, fam, visto) => {
-    const ch = `${c}>${q}`; if (q === alvo) return { fam, ch }; if (visto.includes(q)) return null;
+    const ch = `${c}>${q}`; if (q === alvo) return { fam, ch }; if (visto.includes(q) || temLugar(q)) return null;
     for (const u of familiaDe(q)) { if (u.par === alvo) return { fam: [...fam, ch], ch: `${ch}+${alvo}` }; for (const f of u.filhos) { const r = desce(c, f, [...fam, ch], [...visto, q]); if (r) return r; } }
     return null;
   };
@@ -77,7 +80,7 @@ function medeAnos(s, cabe, f) {
 function medeNome(nm, cabe, f, min, linhas) { let q; for (; f >= min; f -= .5) for (let n = 1; n <= linhas; n++) { q = quebra(nm, n); if (q && q.w * f <= cabe) return { l: q.l, f }; } q = quebra(nm, linhas) || quebra(nm, 1); return { l: q.l, f: Math.min(min, cabe / q.w) }; }
 function medeLado(id, w) {
   const k = id + '|' + w; if (memoCard.has(k)) return memoCard.get(k);
-  const n = noDe(id), x = n.vivo ? 12 : 23, cabe = w - x - 8, q = medeNome(nomeDe(id), cabe, 13, 10, 3), a = medeAnos(anosDe(id), cabe, 12), an = a.l, m = { ...q, an, fa: a.f, x, h: Math.round(9 + q.l.length * q.f * 1.18 + an.length * 14 + 8) };
+  const n = noDe(id), x = omite(n) ? 12 : 23, cabe = w - x - 8, q = medeNome(nomeDe(id), cabe, 13, 10, 3), a = medeAnos(anosDe(id), cabe, 12), an = a.l, m = { ...q, an, fa: a.f, x, h: Math.round(9 + q.l.length * q.f * 1.18 + an.length * 14 + 8) };
   memoCard.set(k, m); return m;
 }
 const rotFamilia = l => { const f = [...new Set(l.flatMap(u => u.filhos))]; return f.length ? contaDe(f, 'filho', 'filha', 'filhos', 'filhas') : l.length > 1 ? `${l.length} casamentos` : l[0].casados ? 'Casamento' : 'União'; };
@@ -94,7 +97,7 @@ const aoLado = (E, F, lado, folga) => { let x = null; for (const [k, [a, b]] of 
    un: os casamentos com filhos, { ch, x: de onde sai a linha, usa: as peças de que ela depende, set: os filhos, longe: se eles ficam depois da fileira dos casais } */
 function unidade(c, id, k, de, visto) {
   let ch = `${c}>${id}`; while (arvore.postos.has(ch)) ch += "'"; arvore.postos.add(ch);
-  const fam = visto.includes(id) ? [] : familiaDe(id), m = medeLado(id, L_LARG), aberta = fam.length > 0 && famAberta(ch), pares = aberta ? fam.filter(u => u.par) : [], pad = pares.length ? A_PAD : 0;
+  const fam = visto.includes(id) || temLugar(id) ? [] : familiaDe(id), m = medeLado(id, L_LARG), aberta = fam.length > 0 && famAberta(ch), pares = aberta ? fam.filter(u => u.par) : [], pad = pares.length ? A_PAD : 0;
   const mp = pares.map(u => medeLado(u.par, L_PAR)), h = Math.max(m.h + (fam.length ? 21 : 0), ...mp.map(q => q.h)), y = pad + h / 2, no = { c, tipo: 'lado', y, h };
   const r = { ch, pad, h: h + 2 * pad, w: 2 * pad + L_LARG + pares.length * (L_PAR + A_JUNTO), nos: [{ ...no, ch, id, de, x: pad + L_LARG / 2, w: L_LARG, m, fam: fam.length ? { aberta, rot: rotFamilia(fam) } : null }], un: [], cap: null };
   pares.forEach((u, i) => r.nos.push({ ...no, ch: `${ch}+${u.par}`, id: u.par, de: ch, par: true, x: pad + L_LARG + A_JUNTO + i * (L_PAR + A_JUNTO) + L_PAR / 2, w: L_PAR, m: mp[i] }));
@@ -150,10 +153,10 @@ const curtoDe = id => {
 };
 /* Cartão de parente de lado: folha clara, letra leve e o selo na frente do nome, como item de lista */
 function cartaoLado(q) {
-  const n = noDe(q.id), { m, w, h } = q, x = -w / 2, y = -h / 2, g = S('g', { class: `deLado t${n.ramo} i-${n.nivel}${n.vivo ? ' vivo' : ''}`, 'data-irm': n.id, 'data-ch': q.ch, role: 'button', tabindex: -1, 'aria-label': [nomeDe(q.id), relacaoCom(q.id), anosDe(q.id), n.vivo ? '' : NIVEIS[n.nivel].rot].filter(Boolean).join(', ') });
+  const n = noDe(q.id), { m, w, h } = q, x = -w / 2, y = -h / 2, g = S('g', { class: `deLado t${n.ramo} i-${n.nivel}${omite(n) ? ' vivo' : ''}`, 'data-irm': n.id, 'data-ch': q.ch, role: 'button', tabindex: -1, 'aria-label': [nomeDe(q.id), relacaoCom(q.id), anosDe(q.id), omite(n) ? '' : NIVEIS[n.nivel].rot].filter(Boolean).join(', ') });
   const mi = S('g', { class: 'mi' }, S('rect', { class: 'folhaL', x: x + .5, y: y + .5, width: w - 1, height: h - 1, rx: 10 })), t = S('g', { class: 'txt' }), y0 = y + 9 + m.f * .88, passo = m.f * 1.18;
   t.append(...linhasTexto(m.l, x + m.x, y0, m.f, passo, { class: 'nm' }), ...linhasTexto(m.an, x + m.x, y + 9 + m.l.length * passo + 11, m.fa, 14, { class: 'an' }));
-  if (!n.vivo) t.append(seloSVG(n.nivel, x + 13, y + 9 + m.f * .56, 4.4));
+  if (!omite(n)) t.append(seloSVG(n.nivel, x + 13, y + 9 + m.f * .56, 4.4));
   mi.append(t, longeDe(curtoDe(q.id), w, h, 24)); const b = marcaOrigem(q.id, x, y, w, { r: 6.5, fora: 3 }); if (b) mi.append(cantoDaBandeira(b, w, h)); g.append(mi);
   const e = S('g', {}, g);
   if (q.fam) e.append(botaoAbre('f|' + q.ch, q.fam.rot, q.fam.aberta, x + m.x - 6, y + m.h - 3, w - m.x - 2, `${q.fam.aberta ? 'Fechar' : 'Abrir'} a família de ${nomeDe(q.id)}: ${q.fam.rot}`, n.ramo));
@@ -176,7 +179,7 @@ function cartaoGrupo(q) {
 function abreLados(k) { if (!estado.irmX.delete(k)) estado.irmX.add(k); } // liga e desliga
 
 /* ---------- Dica e ficha ---------- */
-const htmlDicaLado = id => { const n = noDe(id), r = relacaoCom(id); return `<b>${esc(nomeDe(id))}</b><span>${[r && maiuscula(r) + daRaiz(), anosDe(id)].filter(Boolean).map(T).join(', ')}</span>${n.vivo ? '' : `<span class="dn">${selo(n.nivel, n.ramo)}${esc(NIVEIS[n.nivel].rot)}</span>`}`; };
+const htmlDicaLado = id => { const n = noDe(id), r = relacaoCom(id); return `<b>${esc(nomeDe(id))}</b><span>${[r && maiuscula(r) + daRaiz(), anosDe(id)].filter(Boolean).map(T).join(', ')}</span>${omite(n) ? '' : `<span class="dn">${selo(n.nivel, n.ramo)}${esc(NIVEIS[n.nivel].rot)}</span>`}`; };
 /* A ficha de um parente guardado junto de um antepassado, pelo endereço "8:3" ou "8:p0". O texto dela vem de js/5-painel.js. */
 function abreIrmao(k, op) {
   const x = doIrm(k); if (!x) return;

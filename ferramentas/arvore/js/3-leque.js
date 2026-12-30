@@ -261,7 +261,7 @@ const leque = {
   },
   /* O melhor texto que cabe na casa: primeiro o nome inteiro com os anos, por último só o nome curto */
   cabeTexto(pos, z, k, pedras = []) {
-    const t = (z.r1 - z.r0) * k, x = this.curtos.get(pos), vivo = VIVOS.has(pos), min = celular() ? 12 : 11, cheio = nome(pos), an = vivo ? '' : anos(PES.get(pos)), nomes = [...new Set([cheio, x.cru, ...x.l])], longo = s => s === cheio || s === x.cru;
+    const t = (z.r1 - z.r0) * k, x = this.curtos.get(pos), vivo = oculto(pos), min = celular() ? 12 : 11, cheio = nome(pos), an = vivo ? '' : anos(PES.get(pos)), nomes = [...new Set([cheio, x.cru, ...x.l])], longo = s => s === cheio || s === x.cru;
     const op = []; for (const s of nomes) { if (an) op.push([s, an]); if (!x.gemeo || !an || s !== cheio) op.push([s, '']); }
     op.sort((a, b) => !longo(a[0]) - !longo(b[0])); // nome inteiro sem anos vale mais que nome curto com anos
     const curtosAntes = l => [...l.filter(o => !longo(o[0])), ...l.filter(o => longo(o[0]))]; // sem respiro, o nome curto vale mais que o inteiro espremido
@@ -305,10 +305,10 @@ const leque = {
     const falta1 = ([p]) => this.C.get(p).tipo === 'falta';
     for (const [pos, z] of [...this.geo].sort((a, b) => falta1(a) - falta1(b))) {
       const c = this.C.get(pos); if (pos === this.raiz || c.tipo === 'vazia') continue; yield;
-      const t = (z.r1 - z.r0) * k, am = this.meio(z), L = ((z.a1 - z.a0) * RAD * (z.r0 + z.r1) / 2 - z.e0 - z.e1) * k, menor = Math.min(t, L), pedras = [], vivo = VIVOS.has(pos), falta = c.tipo === 'falta';
+      const t = (z.r1 - z.r0) * k, am = this.meio(z), L = ((z.a1 - z.a0) * RAD * (z.r0 + z.r1) / 2 - z.e0 - z.e1) * k, menor = Math.min(t, L), pedras = [], vivo = oculto(pos), falta = c.tipo === 'falta';
       const rs = r => ({ r: r * k, q: this.raioSelo(menor) + 1.6 });
       if (!vivo && !falta) pedras.push({ ...rs(z.r0), a: this.meio(z, z.r0) }); // o selo da emenda de baixo, e os dos pais, na de cima
-      for (const q of [2 * pos, 2 * pos + 1]) { const y = this.geo.get(q); if (y && !VIVOS.has(q) && this.C.get(q).tipo === 'pessoa') pedras.push({ ...rs(z.r1), a: this.meio(y, y.r0) }); }
+      for (const q of [2 * pos, 2 * pos + 1]) { const y = this.geo.get(q); if (y && !oculto(q) && this.C.get(q).tipo === 'pessoa') pedras.push({ ...rs(z.r1), a: this.meio(y, y.r0) }); }
       if (falta) { const sobe = this.pontas.has(z) ? 9.5 : 0, b = this.convite(pos, z, k, sobe), e = S('g', { class: 'rot cv-l', 'data-de': pos }); if (b) this.poeTexto(e, z, b, k); else { const [x, y] = this.pt(z.r0 + (9.5 + sobe) / k, am), i = Math.min(4.2, Math.max(2.8, L * .2)); e.append(S('circle', { class: 'ponta', cx: n2(x), cy: n2(y), r: n2(i / k) }), seloSVG('falta', x, y, i / k)); } g.rotulos.append(e); }
       else {
         const { b, band } = this.nomeEBandeira(pos, z, k, menor, pedras); if (band) marcas.push(band);
@@ -388,7 +388,7 @@ const leque = {
       return;
     }
     const RR = r - 8, fl = RR > 150 ? 15 : RR > 115 ? 14 : 12.5, p = PES.get(pos), n = pos === 1 ? pendurados(1) : 0;
-    const lin = pos === 1 ? [n > 1 ? `${n} antepassados` : ''] : [VIVOS.has(pos) ? '' : anos(p), maiuscula(grau(pos)) + daRaiz()], ls = lin.filter(Boolean), al = fl * 1.36, pe = RR > 145 ? 20 : 12; let bom = null, y0 = 0;
+    const lin = pos === 1 ? [n > 1 ? `${n} antepassados` : ''] : [oculto(pos) ? '' : anos(p), maiuscula(grau(pos)) + daRaiz()], ls = lin.filter(Boolean), al = fl * 1.36, pe = RR > 145 ? 20 : 12; let bom = null, y0 = 0;
     for (const linhas of [ls.length, 0]) { // de longe, fica só o nome
       ls.length = linhas; y0 = pe + linhas * al + 4;
       for (const s of [nome(pos), ...x.l]) { for (const t of [44, 40, 36, 33, 30, 28, 26, 24, 22, 20, 18, 16.5, 15, 14, 13, 12]) {

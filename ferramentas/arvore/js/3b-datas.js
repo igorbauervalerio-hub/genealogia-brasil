@@ -110,14 +110,15 @@ const datas = (() => {
   /* ---------- 3. A vida de uma pessoa ----------
      de, ate: trecho provado. t0, t1: até onde pode ter vivido. abre0, abre1: a ponta não tem data nem limite. */
   const memoV = new Map();
-  function vidaDe(pos) { if (!memoV.has(pos)) memoV.set(pos, VIVOS.has(pos) ? { vivo: true, talvez: !!noDe('p' + pos)?.semNoticia, it: [] } : monta1(PES.get(pos))); return memoV.get(pos); }
+  const soVivo = n => ({ vivo: true, talvez: !!n?.semNoticia, it: [] });
+  function vidaDe(pos) { if (oculto(pos)) return soVivo(noDe('p' + pos)); if (!memoV.has(pos)) memoV.set(pos, monta1(PES.get(pos))); return memoV.get(pos); }
   /* Muita gente só tem o texto dos anos: "1870 a 1950", "1912, já falecida". Ele vale quando o nascimento ou a morte não têm ano */
   function leAnos(p) {
     const s = p.anos || ''; let m, nasc = p.nasc?.ano ? { ...p.nasc, texto: p.nasc.texto || String(p.nasc.ano) } : null, morte = p.morte?.ano || p.morte?.texto ? { ...p.morte, texto: p.morte.texto || String(p.morte.ano) } : null; const sem = !morte?.ano && !datasNo(morte?.texto).length;
     const n = (ano, texto) => { nasc ||= { ano: +ano, texto }; }, f = (ano, texto) => { if (sem) morte = { ...(ano && { ano: +ano }), texto }; };
-    if ((m = /^((?:cerca|por volta) de )?(\d{4}) a ((?:cerca de )?(\d{4}))$/i.exec(s))) { n(m[2], (m[1] || '') + m[2]); f(m[4], m[3]); }
+    if ((m = /^((?:cerca|por volta) de )?(\d{4}) a ((?:cerca de )?(\d{4}))$/i.exec(s))) { n(m[2], (m[1] || '') + m[2]); f(m[4], m[3]); } // a dúvida da data vai junto
     else if ((m = /^(\d{4}), morreu bebê$/i.exec(s))) { n(m[1], m[1]); f(0, `antes de ${+m[1] + 2}`); }
-    else { if ((m = /^(?:nasceu |nascid[oa] )?(?:em )?((?:cerca|por volta) de )?(\d{4})(?=$|,)/i.exec(s))) n(m[2], (m[1] || '') + m[2]); if ((m = /\bmorreu em (\d{4})$/i.exec(s))) f(m[1], m[1]); }
+    else { if ((m = /^(?:nasceu |nascid[oa] )?(?:em )?((?:cerca|por volta) de )?(\d{4})(?=$|,)/i.exec(s))) n(m[2], (m[1] || '') + m[2]); else if ((m = /^batizad[oa] (por volta de (\d{4}))(?=$|,)/i.exec(s))) n(m[2], m[1]); if ((m = /\bmorreu (?:em |(por volta de ))(\d{4})$/i.exec(s))) f(m[2], (m[1] || '') + m[2]); }
     return { nasc, morte };
   }
   /* O que o texto dos anos conta além de nascimento e morte. Não repete o que um fato do mesmo ano já diz */
@@ -126,7 +127,7 @@ const datas = (() => {
     if (/^(?:(?:cerca|por volta) de )?\d{4}(?: a |, morreu bebê$)/i.test(s)) return;
     poe(/\bbatizad[oa] em (\d{4})/i.exec(s), 'vida'); poe(/\bcitad[oa] em (\d{4})$/i.exec(s), 'cita'); poe(/(?<!tinha )(?:maior de idade|filh[oa]s? adult[oa]s?) em (\d{4})/i.exec(s), 'vida'); poe(/tinha filh[oa]s? adult[oa]s? em (\d{4})/i.exec(s), 'cita'); // o ano é do filho: não prova que ela ainda vivia
   }
-  const nascFirme = p => { const z = p && !p.vivo && !VIVOS.has(p.pos) ? leAnos(p).nasc : null; return z && !/^(?:por volta|cerca)|sem fonte/i.test(z.texto) ? quando(z.texto, z.ano) : null; };
+  const nascFirme = p => { const z = p && !omite(p) ? leAnos(p).nasc : null; return z && !/^(?:por volta|cerca)|sem fonte/i.test(z.texto) ? quando(z.texto, z.ano) : null; };
   function monta1(p0) {
     const p = { ...p0, ...leAnos(p0) }, it = [], usados = new Set(), fatos = (p.fatos || []).filter(f => f.ano);
     for (const f of fatos) {
@@ -145,9 +146,10 @@ const datas = (() => {
     const semFonte = /sem fonte/i.test(nt), cerca = /^(?:batizad[oa] )?(?:por volta|cerca)/i.test(nt), nasc = p.nasc?.ano ? quando(nt, p.nasc.ano) : null;
     if (nasc != null) { v.nasc = nasc; v.nascTipo = semFonte ? 'fraco' : cerca ? 'cerca' : 'firme'; v.margem = cerca ? (/de \p{L}+ de \d{4}/iu.test(nt) ? 1 : 5) : 0; }
     // morte: com data, ou só um limite
-    if (p.morte?.ano) v.morte = quando(mt, p.morte.ano);
+    const lim = mt.replace(/^(?:morreu|(?:foi )?(?:sepultad|enterrad)[oa])\s+/i, ''); // "foi sepultada antes de 1921": o ano é o limite, e não o da morte
+    if (p.morte?.ano && !/^(?:entre|antes|depois)\b/i.test(lim)) v.morte = quando(mt, p.morte.ano);
     else {
-      const l = datasNo(mt); if (/^entre/i.test(mt) && l.length > 1) { v.baixo = l[0]; v.alto = l[1]; } else if (/^antes/i.test(mt) && l.length) v.alto = l[0];
+      const l = datasNo(lim); if (/^entre\b/i.test(lim) && l.length > 1) { v.baixo = l[0]; v.alto = l[1]; } else if (/^antes\b/i.test(lim) && l.length) v.alto = l[0]; else if (/^depois\b/i.test(lim) && l.length) v.baixo = l[0];
       const m = /já falecid[oa] em (\d{4})|morreu antes de (\d{4})/i.exec(an); if (v.alto == null && m) v.alto = +(m[1] || m[2]);
     }
     // depois da morte, tudo é citação. Papel que só tem o ano é comparado só pelo ano
@@ -170,6 +172,7 @@ const datas = (() => {
     // provas de vida
     const L = it.filter(x => x.cl === 'vida' || x.cl === 'morte').map(x => x.t);
     if (v.nascTipo === 'firme') L.push(nasc); if (v.morte != null) L.push(v.morte); if (v.baixo != null) L.push(v.baixo);
+    v.hoje = !!p.vivo && !p.sem_noticia; if (v.hoje) L.push(HOJE + .5); // só chega aqui na página montada com --com-vivos
     // a mãe estava viva quando o filho nasceu; o pai, nove meses antes. Vale qualquer filho que não seja só provável, se a data dele couber na vida dela
     const id = typeof p.pos === 'number' ? 'p' + p.pos : p.pos, mu = p.fem ?? eMulher(p.pos), filhos = (p.nivel === 'pista' ? [] : filhosDe(id)).map(noDe).filter(n => n && (n.pos ? n.pos === p.pos >> 1 : !['pista', 'provavel'].includes(n.nivel))).map(n => ({ n, t: nascFirme(n) })).filter(x => x.t != null && (nasc == null || x.t > nasc + 10) && x.t < (v.morte ?? v.alto ?? Infinity) + 1).sort((a, b) => a.t - b.t);
     for (const { t } of filhos) L.push(Math.min(mu ? t : (t % 1 === .5 ? piso(t) : t) - .75, v.morte ?? Infinity));
@@ -191,16 +194,15 @@ const datas = (() => {
       if (v.morte != null) v.t1 = v.morte; else if (v.alto != null) v.t1 = v.alto; else if (md) v.t1 = b; else { v.t1 = Math.min(HOJE + .99, b + FOLGA); v.abre1 = b; }
     } else if (v.alto != null) { v.t0 = v.alto - FOLGA; v.t1 = v.alto; v.abre0 = v.alto - .01; }
     // sem data própria: nem fato, nem resumo, nem filho com data
-    v.semData = v.de == null && !temFato && !an;
+    v.semData = v.de == null && !temFato && !an; if (v.hoje && nasc == null && !it.length) v.vivo = true; // vive, e não há data nenhuma
     v.soCita = !v.semData && v.t0 == null;
     v.it = it.sort((x, y) => x.t - y.t); return v;
   }
   /* Irmãos e outros parentes, do GENTE. Muitos só têm o texto dos anos */
   const memoG = new Map();
   function vidaDaGente(n) {
-    if (memoG.has(n.id)) return memoG.get(n.id);
-    if (n.vivo) { const v = { vivo: true, talvez: !!n.semNoticia, it: [] }; memoG.set(n.id, v); return v; }
-    const c = fichaDe(n.id), it = [], p = { pos: n.id, fem: n.sexo === 'F', nivel: n.nivel, anos: n.anos || '', ...leAnos(n) };
+    if (omite(n)) return soVivo(n); if (memoG.has(n.id)) return memoG.get(n.id);
+    const c = fichaDe(n.id), it = [], p = { pos: n.id, fem: n.sexo === 'F', nivel: n.nivel, anos: n.anos || '', vivo: n.vivo, sem_noticia: n.semNoticia, ...leAnos(n) };
     const fatos = (c.fatos || []).filter(f => f.ano); for (const f of fatos) it.push({ t: quando(f.data, f.ano), ano: f.ano, data: f.data, texto: f.texto, docs: (f.docs || []).filter(k => DOCS.has(k)), cl: classeFato(f.texto, { nome: n.nome, outros_nomes: c.outros_nomes }) });
     doTexto(p.anos, it); const v = fecha(p, it, it.length > 0); memoG.set(n.id, v); return v;
   }
@@ -210,6 +212,7 @@ const datas = (() => {
   const noAno = (v, a) => v.vivo ? (a < HOJE ? '' : v.talvez ? 'talvez' : 'certo') : v.de != null && a >= piso(desde(v)) && a <= piso(v.ate) ? 'certo' : v.t0 != null && a >= piso(v.t0) && a <= piso(v.t1 - .001) ? 'talvez' : '';
   function frase(v, m) {
     if (v.vivo) return '';
+    if (v.hoje) return v.nascTipo === 'firme' ? '' : v.nascTipo === 'cerca' ? `Nasceu por volta de ${piso(v.nasc)}.` : v.nascTipo ? 'O ano de nascimento não tem fonte.' : `A primeira notícia é de ${piso(v.de)}.`;
     if (v.semData) return 'Não temos nenhuma data.';
     const o = m ? 'a' : 'o';
     if (v.soCita) return `Só é citad${o} em ${[...new Set(v.it.map(x => x.ano))].join(', ')}. Nenhum papel mostra que ainda vivia.`;
@@ -312,7 +315,7 @@ const datas = (() => {
       cab.innerHTML = r ? `<h3>${esc(RAMOS[r].nome)}</h3><span>${maiuscula(RAMOS[r].de)}</span>` : `<h3>${semRaiz() ? 'O começo da árvore' : `${esc(primeiro(1))} e os pais`}</h3>`; g.el = cab;
       for (const par of casais(r)) {
         const aqui = par.filter(q => { datas.C.set(q, { pos: q, tipo: 'pessoa' }); if (!vidaDe(q).semData) return true; sem.push(q); return false; });
-        for (const q of aqui) { const h = VIVOS.has(q) ? 31 : LIN; linhas.push(fila({ id: 'p' + q, pos: q, r, v: vidaDe(q), y, h, ly: VIVOS.has(q) ? 15.5 : 33 })); y += h; }
+        for (const q of aqui) { const h = oculto(q) ? 31 : LIN; linhas.push(fila({ id: 'p' + q, pos: q, r, v: vidaDe(q), y, h, ly: oculto(q) ? 15.5 : 33 })); y += h; }
         if (donos) for (const q of par) for (const x of donos.get(q) || []) {
           const v = vidaDaGente(x); if (v.semData) { semP.push(x); continue; }
           const h = v.vivo ? 28 : 38; linhas.push(fila({ id: x.id, no: x, r, v, y, h, ly: v.vivo ? 14 : 28 })); y += h;
@@ -534,7 +537,7 @@ const datas = (() => {
       ${n.c.length ? `<section><h4>Vivos com certeza</h4>${lp(n.c, 'ct')}</section>` : ''}
       ${n.t.length ? `<section><h4>Talvez vivos</h4>${lp(n.t, 'tv')}<p class="nota">${a >= HOJE ? 'Não achamos notícia da morte, mas ninguém disse que a pessoa vive.' : `Temos notícia da pessoa em outro ano, mas nada prova que vivia neste. Sem o nascimento ou a morte, contamos até ${FOLGA} anos antes da primeira notícia ou depois da última.`}</p></section>` : ''}
       ${n.s.length ? `<section><h4>Só pista</h4>${lp(n.s, 'tv')}<p class="nota">Pista não entra na conta.</p></section>` : ''}
-      ${a >= HOJE ? '' : '<p class="nota">Quem está vivo hoje não entra na conta: a página não mostra as datas deles.</p>'}<button type="button" class="lk dt-tudo">Ver tudo, ano a ano</button>`;
+      ${a >= HOJE || !omite({ vivo: true }) ? '' : '<p class="nota">Quem está vivo hoje não entra na conta: a página não mostra as datas deles.</p>'}<button type="button" class="lk dt-tudo">Ver tudo, ano a ano</button>`;
   }
 
   /* ---------- 8. O cartão do ano e o botão de tocar ---------- */
@@ -768,6 +771,6 @@ const datas = (() => {
       return `<ul class="dt-leg">${[[b(2, 44), 'Anos com data certa'], [b(2, 20, 1, 0) + f('D', 20, 46), 'Depois daqui, não há data'], [b(2, 20, 1, 0) + f('L', 20, 44, 0, 1), 'Já tinha morrido quando a cor acaba'], [b(2, 44) + p('m-papel', 14) + p('m-fato', 30), 'Ponto grande tem papel, pequeno ainda não'], [p('m-duv', 23), 'Pode ser outra pessoa'], [p('m-cita', 23), 'Citado num papel, mas não se sabe se ainda vivia'], [`<g class="pista"><path class="firme" d="${barra(2, 44, 8, 1, 1)}"/></g>`, 'Pista']].map(([d, t]) => `<li>${a(d)}${t}</li>`).join('')}</ul>`;
     },
     leAnos, // { nasc, morte } de uma pessoa, também de quem só tem o texto dos anos
-    confere: () => ({ vidaDe, conta: a => { const n = conta(a), l = x => x.map(r => r.pos || r.id); return { c: l(n.c), t: l(n.t), s: l(n.s) }; }, noAno, vidaDaGente, junta })
+    confere: () => ({ vidaDe, conta: a => { const n = conta(a), l = x => x.map(r => r.pos || r.id); return { c: l(n.c), t: l(n.t), s: l(n.s) }; }, noAno, vidaDaGente, junta, frase })
   };
 })();

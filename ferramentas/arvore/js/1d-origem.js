@@ -175,7 +175,7 @@ const { origemDe, resumoOrigens, bandeira, bandeiraSVG, marcaOrigem, fichaOrigem
   /* ---------- as provas ----------
      Vale a primeira que responder, e só as três primeiras são certas, se ninguém escreveu a dúvida junto:
      1. origem escrita à mão na ficha: "origem": "Portugal", ou { "lugar": "Vicenza, Itália", "provavel": true, "porque": "..." }
-     2. o lugar do nascimento   3. o lugar que aparece no texto do nascimento ou na nota ("Nasceu em Campinas")   4. o lugar do batismo ou do registro
+     2. o lugar do nascimento (com "pais" em "nasc", vale o país escrito ali: a Pomerânia, hoje, é na Polônia)   3. o lugar que aparece no texto do nascimento ou na nota ("Nasceu em Campinas")   4. o lugar do batismo ou do registro
      5. nascimento ou batismo de irmãos dos mesmos pais   6. casamento, morada e outros fatos da pessoa   7. nascimento dos filhos
      Quando os sinais brigam, ou quando a pessoa pode ter vindo de fora, fica sem resposta. Quem está vivo não entra, nem como prova de outro. */
   const DUVIDA = /prov[áa]ve|talvez|poss[íi]ve|pode ser|deve ser|deve ter|\?/i, TALVEZ = /(?:provavel|talvez|possivel|parece|pode ter|deve ter)[^,;.\d]*$/, CHEGOU = /lista de chegada|desembarca|imigra|naturaliza|chega (?:ao Brasil|de navio)/i, PADRE = /padre|c[ôo]nego|frei|vig[áa]rio|bispo|monsenhor/i;
@@ -249,8 +249,9 @@ const { origemDe, resumoOrigens, bandeira, bandeiraSVG, marcaOrigem, fichaOrigem
     const no = morto(id), acha = () => {
       const x = fichaDe(id), n = no.nasc || {}, t = String(n.texto || ''), ano = anoNasc(no), h = typeof x.origem === 'string' ? { lugar: x.origem } : x.origem;
       if (h) { const s = String(h.lugar || ''), l = lugarDe(s) || lugarDe(s.replace(/\(.*?\)|\?/g, '').trim()), certo = !h.provavel && !DUVIDA.test(s); if (l) return { l, ano, certo, como: certo ? 'nasceu' : 'duvida', porque: h.porque || `a família anotou ${l.local}` }; }
-      const l = lugarDe(n.lugar), bat = /^\s*(?:foi )?batizad/i.test(t);
-      if (l) { const certo = !naDuvida(t, l); return { l, ano, certo: certo && !bat, como: bat ? 'batismo' : certo ? 'nasceu' : 'duvida', porque: certo ? '' : `o nascimento ${em(l.local)} está anotado com dúvida` }; }
+      const dito = n.pais ? lugarDe(String(n.pais)) : null, manda = x => dito && dito.codigo !== x?.codigo && [dito, x].some(y => y?.tipo === 'fora') ? dito : x;
+      const l = manda(lugarDe(n.lugar)), bat = /^\s*(?:foi )?batizad/i.test(t);
+      if (l) { const certo = l === dito ? !DUVIDA.test(t) && !TALVEZ.test(chato(t)) : !naDuvida(t, l); return { l, ano, certo: certo && !bat, como: bat ? 'batismo' : certo ? 'nasceu' : 'duvida', porque: certo ? '' : `o nascimento ${em(l.local)} está anotado com dúvida` }; }
       const l3 = naFrase(t.split(/,? (?:segundo|conforme|pel[oa]|digitad|de acordo)\b/)[0]), ordem = { nasceu: 0, era: 1, batismo: 2, registro: 3 }, e = [...(le().nasceu.get(id) || [])].sort((a, b) => ordem[a.como] - ordem[b.como])[0];
       if (l3 && !e?.certo) { const certo = !bat && !naDuvida(t, l3); return { l: l3, ano, certo, como: bat ? 'batismo' : certo ? 'nasceu' : 'duvida', porque: bat || certo ? '' : `o nascimento ${em(l3.local)} está anotado com dúvida` }; }
       return e ? { ...e, ano: ano || e.ano, porque: e.como === 'nasceu' && !e.certo ? `a ficha diz que nasceu ${em(e.l.local)}` : '' } : null;

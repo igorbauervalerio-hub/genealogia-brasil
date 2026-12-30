@@ -44,8 +44,8 @@ class Base(unittest.TestCase):
         for nome, x in arquivos.items():
             (self.dados / f'{nome}.json').write_text(json.dumps(x, ensure_ascii=False), 'utf-8')
 
-    def monta(self, sem_vivos=False):
-        pagina, avisos, conta = monta.monta(self.dados, self.fotos, sem_vivos, hoje=HOJE)
+    def monta(self, sem_vivos=False, com_vivos=False):
+        pagina, avisos, conta = monta.monta(self.dados, self.fotos, sem_vivos, hoje=HOJE, com_vivos=com_vivos)
         return pagina, dados_de(pagina), avisos, conta
 
 
@@ -70,6 +70,34 @@ class OutraArvore(Base):
             self.assertEqual(len(avisos), 1, arq)
         self.assertIsNone(self.link('arvore.html')[0])
         self.assertEqual(self.link(None), (None, []))
+
+
+class MeioIrmao(Base):
+    """O outro lado de um meio-irmão vai na ficha dele, em `outro_lado`. A página usa isso para mostrar a família dele."""
+    def setUp(self):
+        super().setUp()
+        meio = {'nome': 'Davi Imbuia Cedro', 'sexo': 'M', 'vivo': True, 'lado': 'mae', 'par': 'Hugo Cedro', 'outro_lado': [
+            {'pos': 2, 'nome': 'Hugo Cedro', 'sexo': 'M', 'vivo': True, 'nota': 'Mora em Pelotas.'},
+            {'pos': 4, 'nome': 'Abel Cedro', 'sexo': 'M', 'anos': '1925 a 1990', 'nota': 'Era ferreiro.'},
+            {'pos': 5, 'nome': 'Rute Peroba', 'sexo': 'F', 'vivo': True},
+            {'nome': 'Sem posição'}, {'pos': 1, 'nome': 'Posição que não vale'}, 'texto solto']}
+        self.grava(pessoas={'pessoas': [
+            {'pos': 1, 'nome': 'Rita Imbuia Jatobá', 'sexo': 'F', 'vivo': True, 'irmaos': [meio]},
+            {'pos': 3, 'nome': 'Joana Imbuia', 'sexo': 'F', 'vivo': True}]})
+
+    def test_o_outro_lado_chega_na_pagina(self):
+        _, d, _, _ = self.monta()
+        lado = d['pessoas'][0]['irmaos'][0]['outro_lado']
+        self.assertEqual([(x['pos'], x['nome'], x['vivo']) for x in lado], [(2, 'Hugo Cedro', True), (4, 'Abel Cedro', False), (5, 'Rute Peroba', True)])
+        self.assertNotIn('nota', lado[0])  # de quem está vivo, só o nome e o sexo
+        self.assertEqual(lado[1]['nota'], 'Era ferreiro.')
+
+    def test_sem_vivos_tira_os_nomes_do_outro_lado(self):
+        pagina, d, _, _ = self.monta(sem_vivos=True)
+        lado = d['pessoas'][0]['irmaos'][0]['outro_lado']
+        self.assertEqual([(x['pos'], x['nome']) for x in lado], [(2, 'Pessoa viva'), (4, 'Abel Cedro'), (5, 'Pessoa viva')])
+        for nome in ('Hugo', 'Rute', 'Davi', 'Pelotas'):
+            self.assertNotIn(nome, pagina)
 
 
 class Exemplo(Base):
@@ -138,6 +166,35 @@ class Exemplo(Base):
         vivas = {p['pos'] for p in d['pessoas'] if p['vivo']}
         self.assertEqual([x for doc in d['documentos'] for x in doc['papeis'] if x.get('pos') in vivas], [])
         self.assertTrue(any('cita pessoa viva' in a for a in avisos))
+
+    def test_com_vivos_poe_os_dados_de_quem_esta_vivo(self):
+        """--com-vivos é o contrário de --sem-vivos: a ficha de quem está vivo entra inteira."""
+        _, d, avisos, conta = self.monta(com_vivos=True)
+        self.assertEqual(conta['vivos'], 3)
+        vivas = [p for p in d['pessoas'] if p['vivo']]
+        self.assertEqual(len(vivas), 3)
+        self.assertTrue(any(set(p) - {'pos', 'nome', 'sexo', 'vivo', 'nivel'} for p in vivas),
+                        'a ficha de quem está vivo tem de trazer mais que o nome')
+        self.assertEqual({p['nivel'] for p in vivas if 'nivel' in p}, {'certo'}, 'quem está vivo e não tem nível é certo, como no modo comum')
+        pos_vivas = {p['pos'] for p in vivas}
+        self.assertTrue([x for doc in d['documentos'] for x in doc['papeis'] if x.get('pos') in pos_vivas],
+                        'o papel de quem está vivo nos documentos tem de ficar')
+        self.assertEqual([a for a in avisos if 'pessoa viva' in a], [],
+                         'com --com-vivos não há papel tirado, logo não há aviso disso')
+
+    def test_com_vivos_nao_muda_quem_ja_morreu(self):
+        _, padrao, _, _ = self.monta()
+        _, com, _, _ = self.monta(com_vivos=True)
+        # na página comum sai o fato que conta quando nasceu um filho vivo, e o papel dele muda de nome. O resto tem de ser igual
+        mortos = lambda d: {p['pos']: {k: v for k, v in p.items() if k not in ('fatos', 'passo', 'irmaos', 'pares', 'filhos')} for p in d['pessoas'] if not p['vivo']}
+        self.assertEqual(mortos(padrao), mortos(com))
+        fatos = lambda d: {p['pos']: {f['texto'] for f in p['fatos']} for p in d['pessoas'] if not p['vivo']}
+        for pos, f in fatos(padrao).items():
+            self.assertLessEqual(f, fatos(com)[pos])
+
+    def test_com_vivos_e_sem_vivos_juntos_nao_vale(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
+            monta.main([str(self.dados), str(self.fotos), str(self.pasta / 'x.html'), '--sem-vivos', '--com-vivos'])
 
     def test_sem_vivos_tira_os_nomes_do_arquivo(self):
         saida = self.pasta / 'sem.html'
@@ -259,6 +316,55 @@ class Vivos(Base):
         self.assertEqual((r['Lia'], r['Nilo']), ('nao', 'nao'), 'o pai morreu em 1909')
         self.assertEqual(vivos(p5={'anos': None, 'nasc': None})['Joana'], 'talvez', 'só o filho, de 1935')
         self.assertEqual(vivos(p5={'anos': None, 'vivo': True}, p10={'vivo': True})['Tomé'], 'sim', 'o que está escrito vale mais')
+
+    def test_data_que_vai_ate_um_ano_recente_nao_prova_que_morreu(self):
+        for p in ({'nasc': {'texto': 'entre 1900 e 1950'}}, {'nasc': {'ano': 1900, 'texto': 'entre 1900 e 1950'}}, {'anos': 'nasceu entre 1900 e 1950'},
+                  {'nasc': {'texto': 'batizado entre 05/1900 e 06/1950'}}, {'nasc': {'texto': 'depois de 1900'}}, {'anos': 'nasceu depois de 1950'}):
+            self.assertTrue(self.situacao(**p)[0], p)
+        for p in ({'nasc': {'texto': 'entre 1880 e 1890'}}, {'nasc': {'ano': 1901, 'texto': '12/05/1901, registrado depois de 1950'}}, {'anos': 'nasceu depois de 1900, morreu em 1980'}):
+            self.assertFalse(self.situacao(**p)[0], p)
+
+    def test_faixa_na_nota_ou_entre_nao_conta_como_morte(self):
+        for p in ({'anos': 'nasceu entre 1900 a 1950'}, {'anos': 'entre 1940-1945'}):
+            self.assertTrue(self.situacao(**p)[0], p)
+        for p in ({'anos': 'nasceu entre 1880-1890'}, {'anos': 'nasceu entre 1940 a 1945, morreu em 2005'}):
+            self.assertFalse(self.situacao(**p)[0], p)
+        irmaos = [
+            {'nome': 'Zeca Jequitibá', 'sexo': 'M', 'anos': 'nasceu em 1950', 'nota': 'Morou no Recife de 1975 a 1990.'},
+            {'nome': 'Dora Jequitibá', 'sexo': 'F', 'anos': 'nasceu entre 1940-1945', 'nota': 'Estudou em Campinas 1960-1965.'},
+            {'nome': 'Nina Jequitibá', 'sexo': 'F', 'anos': 'nasceu em 1938', 'nota': 'Já tinha morrido em 1995.'},
+            {'nome': 'Alípio Jequitibá', 'sexo': 'M', 'anos': '1938 a 1990', 'nota': 'Trabalhou de 1960 a 1980.'},
+        ]
+        self.grava(pessoas={'pessoas': [{'pos': 1, 'nome': 'Clara Sabiá', 'vivo': True}, {'pos': 2, 'nome': 'Renato Jequitibá', 'nivel': 'certo', 'anos': '1920 a 2001', 'irmaos': irmaos}]})
+        _, d, _, _ = self.monta()
+        self.assertEqual([(x['vivo'], 'nota' in x) for x in d['pessoas'][1]['irmaos']], [(True, False), (True, False), (False, True), (False, True)])
+        dados = json.dumps(self.monta(sem_vivos=True)[1], ensure_ascii=False)  # só os dados: o programa das bandeiras cita as capitais
+        for segredo in ('Zeca', 'Dora', 'Recife', 'Campinas'):
+            self.assertNotIn(segredo, dados)
+
+    def test_mandato_na_nota_nao_e_nascimento_e_morte(self):
+        irmaos = [{'nome': 'Breno Jequitibá', 'sexo': 'M', 'nota': 'Foi prefeito de Salinas de 1973 a 1976.'}, {'nome': 'Caio Jequitibá', 'sexo': 'M', 'nota': '1973 a 1976, prefeito de Salinas'},
+                  {'nome': 'Ivo Jequitibá', 'sexo': 'M', 'nota': '14/08/1936 a 09/11/1996, no Rio'}, {'nome': 'Rui Jequitibá', 'sexo': 'M', 'nota': '1936 a 1996'}]
+        for campo in ('irmaos', 'irmaos_e_filhos'):
+            self.grava(pessoas={'pessoas': [{'pos': 1, 'nome': 'Clara Sabiá', 'vivo': True}, {'pos': 2, 'nome': 'Renato Jequitibá', 'nivel': 'certo', 'anos': '1940 a 2001', campo: [{**x, 'relacao': 'irmão'} for x in irmaos]}]})
+            _, d, _, _ = self.monta()
+            self.assertEqual([x['vivo'] for x in d['pessoas'][1][campo]], [True, True, False, False], campo)
+
+    def test_irmao_com_data_que_vai_ate_um_ano_recente(self):
+        irmaos = [{'nome': f'Irmão{i} Jequitibá', 'sexo': 'M', 'anos': a, 'nota': 'Mora na rua do Cedro.'} for i, a in enumerate(
+            ('nasceu entre 1900 e 1950', 'nasceu depois de 1900', 'nasceu entre 1880 e 1890'))]
+        self.grava(pessoas={'pessoas': [{'pos': 1, 'nome': 'Clara Sabiá', 'vivo': True}, {'pos': 2, 'nome': 'Renato Jequitibá', 'nivel': 'certo', 'anos': '1920 a 2001', 'irmaos': irmaos}]})
+        _, d, _, _ = self.monta()
+        self.assertEqual([x['vivo'] for x in d['pessoas'][1]['irmaos']], [True, True, False])
+        self.assertEqual(['nota' in x for x in d['pessoas'][1]['irmaos']], [False, False, True])
+
+    def test_cidade_que_comeca_como_morreu_nao_e_noticia_de_morte(self):
+        for anos in ('nasceu em Morretes em 1950', 'nasceu em 1950 no Morro do Chapéu', 'nasceu em Morrinhos, 1950'):
+            self.assertTrue(self.situacao(anos=anos)[0], anos)
+        irmaos = [{'nome': f'Irmão{i} Jequitibá', 'sexo': 'M', 'anos': 'nasceu em 1950', 'nota': n} for i, n in enumerate(('Mora em Morro Agudo.', 'Morreu em Morretes.'))]
+        self.grava(pessoas={'pessoas': [{'pos': 1, 'nome': 'Clara Sabiá', 'vivo': True}, {'pos': 2, 'nome': 'Renato Jequitibá', 'nivel': 'certo', 'anos': '1920 a 2001', 'irmaos': irmaos}]})
+        _, d, _, _ = self.monta()
+        self.assertEqual([(x['vivo'], 'nota' in x) for x in d['pessoas'][1]['irmaos']], [(True, False), (False, True)])
 
     def test_vivo_perde_o_resto_da_ficha(self):
         self.situacao(nasc={'ano': 1950, 'lugar': 'recife'}, historia=['Mora na rua das Flores.'])
@@ -921,6 +1027,165 @@ class DadosRuins(Base):
         self.assertNotIn('foram encolhidas para', avisos[0])
         _, avisos = self.pesada(lambda k, lado: 5000, 3000)
         self.assertIn('não conseguiu diminuir', avisos[0])
+
+
+class Descendentes(Base):
+    """Cônjuge e filhos da pessoa da posição 1."""
+    def grava_familia(self):
+        self.grava(pessoas={'pessoas': [{'pos': 1, 'nome': 'Clara Sabiá', 'sexo': 'F', 'vivo': True,
+            'conjuge': [{'nome': 'Otávio Curió', 'sexo': 'M', 'vivo': True, 'nasc': '03/04/1980'}],
+            'filhos': [{'nome': 'Lia Curió', 'sexo': 'F', 'vivo': True, 'nasc': '05/06/2012'}]}]})
+
+    def test_entram_so_com_nome_e_sexo(self):
+        self.grava_familia()
+        pagina, d, _, _ = self.monta()
+        eu = d['pessoas'][0]
+        self.assertNotIn('conjuge', eu)  # é outro jeito de escrever "pares"
+        self.assertEqual([(x['nome'], x['sexo'], x['vivo']) for x in eu['pares'] + eu['filhos']], [('Otávio Curió', 'M', True), ('Lia Curió', 'F', True)])
+        self.assertEqual(eu['filhos'][0]['par_id'], '1:p0')  # um casamento só: a filha é dele
+        for x in eu['pares'] + eu['filhos']:
+            self.assertLessEqual(set(x), {'nome', 'sexo', 'nivel', 'vivo', 'par_id'})
+        for data in ('05/06/2012', '03/04/1980'):
+            self.assertNotIn(data, pagina)
+
+    def test_conjuge_e_pares_juntos_nao_repetem_ninguem(self):
+        self.grava(pessoas={'pessoas': [{'pos': 1, 'nome': 'Clara Sabiá', 'vivo': True, 'pares': [{'nome': 'Otávio Curió', 'vivo': True}], 'conjuge': {'nome': 'Otávio Curió', 'vivo': True}}]})
+        self.assertEqual([x['nome'] for x in self.monta()[1]['pessoas'][0]['pares']], ['Otávio Curió'])
+
+    def test_sem_vivos_nao_vazam(self):
+        self.grava_familia()
+        _, d, _, _ = self.monta(sem_vivos=True)
+        eu = d['pessoas'][0]
+        self.assertEqual([x['nome'] for x in eu['pares'] + eu['filhos']], ['Pessoa viva', 'Pessoa viva'])
+        self.assertNotIn('Curió', json.dumps(d, ensure_ascii=False))
+
+
+class ImplexoAuto(Base):
+    """Detecção automática de antepassados repetidos quando dois ramos se cruzam sem mesmo_que escrito à mão."""
+
+    def test_detecta_casamento_entre_primos_sem_id_e_preserva_passo(self):
+        self.grava(pessoas={'pessoas': [
+            {'pos': 1, 'nome': 'Clara Sabiá', 'vivo': True},
+            {'pos': 2, 'nome': 'Renato Sabiá', 'anos': '1920 a 1990', 'nivel': 'certo'},
+            {'pos': 3, 'nome': 'Helena Jatobá', 'anos': '1924 a 1998', 'nivel': 'certo'},
+            {'pos': 4, 'nome': 'Otávio Sabiá', 'anos': '1890 a 1960', 'nivel': 'provado'},
+            {'pos': 5, 'nome': 'Teresa Curió', 'anos': '1894 a 1968', 'nivel': 'provado'},
+            {'pos': 6, 'nome': 'Gaspar Jatobá', 'anos': '1892 a 1958', 'nivel': 'provado'},
+            {'pos': 7, 'nome': 'Inês Curió', 'anos': '1896 a 1972', 'nivel': 'provado'},
+            {'pos': 10, 'nome': 'Bento Curió', 'anos': '1860 a 1930', 'nivel': 'provado', 'passo': {'por_que': 'Batismo de Teresa.'}},
+            {'pos': 11, 'nome': 'Rita Peroba', 'anos': '1864 a 1935', 'nivel': 'provado', 'passo': {'por_que': 'Batismo de Teresa.'}},
+            {'pos': 14, 'nome': 'Bento Curió', 'anos': '1860 a 1930', 'nivel': 'provavel', 'passo': {'por_que': 'Casamento de Inês.'}},
+            {'pos': 15, 'nome': 'Rita Peroba', 'anos': '1864 a 1935', 'nivel': 'provavel', 'passo': {'por_que': 'Casamento de Inês.'}},
+            {'pos': 20, 'nome': 'Simão Curió', 'anos': '1830 a 1898', 'nivel': 'provado'},
+            {'pos': 28, 'nome': 'Simão Curió', 'anos': '1830 a 1898', 'nivel': 'familia'},
+        ]})
+        _, d, avisos, _ = self.monta()
+        por_pos = {p['pos']: p for p in d['pessoas']}
+        self.assertNotIn('mesmo_que', por_pos[10])
+        self.assertNotIn('mesmo_que', por_pos[11])
+        self.assertEqual(por_pos[14]['mesmo_que'], 10)
+        self.assertEqual(por_pos[15]['mesmo_que'], 11)
+        self.assertEqual(por_pos[28]['mesmo_que'], 20)
+        self.assertEqual(por_pos[10]['passo']['por_que'], 'Batismo de Teresa.')
+        self.assertEqual(por_pos[14]['passo']['por_que'], 'Casamento de Inês.')
+        self.assertFalse(any('está acima de um ponteiro mesmo_que' in a for a in avisos))
+
+    def test_prefere_caminho_mais_forte_como_canonico(self):
+        self.grava(pessoas={'pessoas': [
+            {'pos': 1, 'nome': 'Clara Sabiá', 'vivo': True},
+            {'pos': 2, 'nome': 'Renato Sabiá', 'anos': '1920 a 1990', 'nivel': 'certo'},
+            {'pos': 3, 'nome': 'Helena Jatobá', 'anos': '1924 a 1998', 'nivel': 'certo'},
+            {'pos': 4, 'nome': 'Otávio Sabiá', 'anos': '1890 a 1960', 'nivel': 'familia'},
+            {'pos': 6, 'nome': 'Gaspar Jatobá', 'anos': '1892 a 1958', 'nivel': 'provado'},
+            {'pos': 8, 'nome': 'Bento Curió', 'anos': '1860 a 1930', 'nivel': 'familia', 'outros_nomes': ['Bento Curió Velho']},
+            {'pos': 9, 'nome': 'Rita Peroba', 'anos': '1864 a 1935', 'nivel': 'familia'},
+            {'pos': 12, 'nome': 'Bento Curió', 'anos': '1860 a 1930', 'nivel': 'provado'},
+            {'pos': 13, 'nome': 'Rita Peroba', 'anos': '1864 a 1935', 'nivel': 'provado'},
+        ]})
+        _, d, _, _ = self.monta()
+        por_pos = {p['pos']: p for p in d['pessoas']}
+        self.assertNotIn('mesmo_que', por_pos[12])
+        self.assertEqual(por_pos[8]['mesmo_que'], 12)
+        self.assertIn('Bento Curió Velho', por_pos[12]['outros_nomes'])
+
+    def test_nao_junta_homonimos_de_epocas_diferentes_nem_pessoas_distintas(self):
+        self.grava(
+            familia={'pessoas_distintas': [[8, 12]]},
+            pessoas={'pessoas': [
+                {'pos': 1, 'nome': 'Clara Sabiá', 'vivo': True},
+                {'pos': 2, 'nome': 'Renato Sabiá', 'anos': '1815 a 1880', 'nivel': 'provado'},
+                {'pos': 3, 'nome': 'Ana Bem-te-vi', 'anos': 'cerca de 1785 a 1855', 'nivel': 'provado'},
+                {'pos': 4, 'nome': 'Otávio Sabiá', 'anos': '1780 a 1848', 'nivel': 'provado'},
+                {'pos': 6, 'nome': 'Gaspar Jatobá', 'anos': '1755 a 1820', 'nivel': 'provado'},
+                {'pos': 7, 'nome': 'Ana Bem-te-vi', 'anos': 'cerca de 1727 a 1798', 'nivel': 'provado'},
+                {'pos': 8, 'nome': 'Bento Curió', 'anos': '1750 a 1815', 'nivel': 'provado'},
+                {'pos': 9, 'nome': 'Rita Peroba', 'anos': '1754 a 1820', 'nivel': 'provado'},
+                {'pos': 12, 'nome': 'Bento Curió', 'anos': '1750 a 1815', 'nivel': 'provado'},
+                {'pos': 13, 'nome': 'Rita Peroba', 'anos': '1754 a 1820', 'nivel': 'provado'},
+            ]},
+        )
+        _, d, _, _ = self.monta()
+        por_pos = {p['pos']: p for p in d['pessoas']}
+        self.assertNotIn('mesmo_que', por_pos[3])
+        self.assertNotIn('mesmo_que', por_pos[7])
+        self.assertNotIn('mesmo_que', por_pos[8])
+        self.assertNotIn('mesmo_que', por_pos[12])
+
+    def test_mesma_pessoa_em_familia_json_e_travas_de_seguranca(self):
+        self.grava(
+            familia={'mesma_pessoa': [[8, 12], [2, 4], [1, 3]]},
+            pessoas={'pessoas': [
+                {'pos': 1, 'nome': 'Clara Sabiá', 'vivo': True},
+                {'pos': 2, 'nome': 'Renato Sabiá', 'anos': '1920 a 1990', 'nivel': 'certo'},
+                {'pos': 3, 'nome': 'Helena Jatobá', 'anos': '1924 a 1998', 'nivel': 'certo'},
+                {'pos': 4, 'nome': 'Otávio Sabiá', 'anos': '1890 a 1960', 'nivel': 'provado'},
+                {'pos': 6, 'nome': 'Gaspar Jatobá', 'anos': '1892 a 1958', 'nivel': 'provado'},
+                {'pos': 8, 'nome': 'Bento Curió', 'anos': '1860 a 1930', 'nivel': 'familia'},
+                {'pos': 12, 'nome': 'Bento Curió', 'nivel': 'familia'},
+            ]},
+        )
+        _, d, avisos, _ = self.monta()
+        por_pos = {p['pos']: p for p in d['pessoas']}
+        self.assertEqual(por_pos[12]['mesmo_que'], 8)
+        self.assertEqual(por_pos[12]['anos'], '1860 a 1930')
+        self.assertNotIn('mesmo_que', por_pos[4])
+        self.assertTrue(any('mesma linha direta' in a for a in avisos))
+        self.assertTrue(any('não pode incluir pessoa viva' in a for a in avisos))
+
+    def test_casal_de_nome_igual_sem_data_nao_e_juntado(self):
+        def casais(anos_ele, anos_ela):
+            self.grava(pessoas={'pessoas': [
+                {'pos': 1, 'nome': 'Clara Sabiá', 'vivo': True},
+                {'pos': 2, 'nome': 'Renato Sabiá', 'anos': '1920 a 1990', 'nivel': 'certo'},
+                {'pos': 3, 'nome': 'Helena Jatobá', 'anos': '1924 a 1998', 'nivel': 'certo'},
+                {'pos': 4, 'nome': 'Otávio Sabiá', 'anos': '1890 a 1960', 'nivel': 'provado'},
+                {'pos': 6, 'nome': 'Gaspar Jatobá', 'anos': '1892 a 1958', 'nivel': 'provado'},
+                *({'pos': q, 'nome': n, 'anos': a, 'nivel': 'familia'} for q, n, a in (
+                    (8, 'José Curió', anos_ele), (9, 'Maria Peroba', anos_ela), (12, 'José Curió', anos_ele), (13, 'Maria Peroba', anos_ela))),
+            ]})
+            _, d, avisos, _ = self.monta()
+            return {p['pos']: p.get('mesmo_que') for p in d['pessoas']}, avisos
+        m, avisos = casais('falecido', 'falecida')
+        self.assertEqual([m[q] for q in (8, 9, 12, 13)], [None] * 4)
+        self.assertFalse(any('juntei como a mesma pessoa' in a for a in avisos))
+        m, avisos = casais('1860 a 1930', '1864 a 1935')
+        self.assertEqual((m[12], m[13]), (8, 9))
+        self.assertTrue(any('12 e 8' in a and 'pessoas_distintas' in a for a in avisos))
+
+    def test_id_igual_sem_mesmo_que_protege_vivo_em_todas_as_posicoes(self):
+        self.grava(pessoas={'pessoas': [
+            {'pos': 1, 'nome': 'Clara Sabiá', 'vivo': True},
+            {'pos': 2, 'nome': 'Pai Sabiá', 'anos': '1950 a 2010', 'nivel': 'certo'},
+            {'pos': 3, 'nome': 'Mãe Sabiá', 'anos': '1952 a 2015', 'nivel': 'certo'},
+            {'pos': 5, 'nome': 'Jurema Curió', 'sexo': 'F', 'id': 'FICHA-IPE', 'nivel': 'certo'},
+            {'pos': 6, 'nome': 'Simão Ipê', 'anos': '1935 a 2001', 'nivel': 'certo'},
+            {'pos': 12, 'nome': 'Jurema Curió', 'sexo': 'F', 'id': 'FICHA-IPE', 'nivel': 'provavel'},
+        ]})
+        pagina, d, _, _ = self.monta(sem_vivos=True)
+        self.assertNotIn('Jurema', pagina)
+        por_pos = {p['pos']: p for p in d['pessoas']}
+        self.assertTrue(por_pos[5]['vivo'])
+        self.assertTrue(por_pos[12]['vivo'])
 
 
 if __name__ == '__main__':

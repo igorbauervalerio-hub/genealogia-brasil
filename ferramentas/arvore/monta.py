@@ -19,12 +19,17 @@ FILHO, ADULTO = 12, 14   # ninguém teve filho antes dessa idade, nem casou ou a
 NIVEIS = {'provado', 'certo', 'provavel', 'familia', 'pista'}
 DE = {4: 'avô, pai do pai', 5: 'avó, mãe do pai', 6: 'avô, pai da mãe', 7: 'avó, mãe da mãe'}
 ESCONDIDO = 'Pessoa viva'
-MORTE = re.compile(r'\bmorr|\bfalec|\bóbito|\bfoi enterrad|\bfoi sepultad|†', re.I)
+# Só o verbo: Morretes, Morrinhos e Morro do Chapéu são cidades, e não notícia de morte
+MORTE = re.compile(r'\bmorr(?:e|eu|em|er|era|eram|endo|ia|iam|id[oa]s?)\b|\bfalec|\bóbito|\bfoi enterrad|\bfoi sepultad|†', re.I)
 NASCEU = re.compile(r'(?:[oa] )?(?:registrad|batizad|nascid|recém|beb[êé]|criança)', re.I)  # papel de quem o registro é
 DE_ADULTO = re.compile(r'(?:Casa(?:-se)?|Batizam?|Registram?|É (?:padrinho|madrinha|testemunha|nomead[oa])) |(?:[oa] )?(?:pai|mãe|noiv[oa]|espos[oa]|padrinho|madrinha|testemunha|vi[úu]v[oa]|av[ôó])\b', re.I)  # fato ou papel de gente grande
 JA_ADULTO = re.compile(r'\b(?:cas(?:ou|ad[oa])|vi[úu]v[oa]|padrinho|madrinha|testemunha)\b[^.;\d]{0,30}(?:\d{1,2}/){0,2}(\d{4})(?!\d)', re.I)
 REGISTRO_DE = re.compile(r'(?:Batismo|Registro|Nascimento|Certidão de (?:nascimento|batismo)|Registro de nascimento) d[aeo] ([^,(]+)', re.I)
+VIDA_NA_NOTA = re.compile(r'(?:cerca de )?(?:\d{1,2}/\d{1,2}/\d{4} (?:a|até) \d{1,2}/\d{1,2}/\d{4}\b|\d{4} (?:a|até) \d{4}\W*$)')  # "14/08/1936 a 09/11/1996, no Rio"
 SEM_NOTICIA = re.compile(r'não (?:se sabe|sabemos|há notícia)|sem notícia|se (?:já )?morreu|não (?:morreu|faleceu)', re.I)
+_COMECO = r'\W*(?:(?:nasceu|nascid[oa]|batizad[oa]|registrad[oa])\s+)?'
+SEM_LIMITE = re.compile(_COMECO + r'(?:depois de|após|a partir de)\b', re.I)  # nascimento sem ano máximo
+ENTRE = re.compile(_COMECO + r'entre\b.*?(?<!\d)(\d{4})(?!\d).*?(?<!\d)(\d{4})(?!\d)', re.I)
 BLOCOS = {'cap': '', 'p': 'x', 'cita': 'x', 'saiba': 'x', 'papel': 'docs', 'candidatos': 'l', 'linha': 'l', 'conta': 'l'}  # tipo de bloco da história: o campo que não pode faltar
 LIGACAO = {'da', 'de', 'do', 'das', 'dos', 'e', 'di', 'della', 'del', 'von', 'van'}
 
@@ -45,6 +50,24 @@ def ano_de(v):
     return int(m[0]) if m else None
 
 
+def limites_do_nascimento(*textos):
+    """(o último ano em que a pessoa pode ter nascido, o ano depois do qual nasceu). Em "entre 1900 e 1950" vale 1950, e não 1900.
+    "Depois de 1900" não tem limite: não prova que a pessoa já morreu."""
+    t = next((str(t) for t in textos if ano_de(t)), '')
+    if SEM_LIMITE.match(t):
+        return None, ano_de(t)
+    m = ENTRE.match(t)
+    return (max(int(m[1]), int(m[2])) if m else None), None
+
+
+def nasceu_ate(hoje, ano, *textos):
+    """O último ano em que a pessoa pode ter nascido, ou None quando a data não prova nada. A lista de nomes (nomes.py) usa a mesma conta."""
+    limite, apos = limites_do_nascimento(*textos)
+    if apos:  # "depois de 1900" vale como sem data, a não ser que o próprio ano já seja recente
+        return apos if apos > hoje - IDADE else None
+    return limite or ano_de(ano) or next((ano_de(t) for t in textos if ano_de(t)), None)
+
+
 def outra_arvore(v, sem_vivos, avisos):
     """O link para a segunda página da família, como a do casal que criou e a do casal de sangue. Só vale arquivo da mesma pasta."""
     if not v:
@@ -58,8 +81,256 @@ def outra_arvore(v, sem_vivos, avisos):
     return {'arquivo': arq, 'nome': nome}
 
 
+FORCA_NIVEL = {'provado': 4, 'certo': 4, 'provavel': 3, 'familia': 2, 'pista': 1}
+
+
 def ger(pos):
     return pos.bit_length()
+
+
+def e_ancestral(a, b):
+    """Uma posição está na linha direta acima da outra? Pais e avós nunca são a mesma pessoa que o descendente."""
+    x, y = (a, b) if a < b else (b, a)
+    return x >= 1 and (y >> (y.bit_length() - x.bit_length())) == x
+
+
+def auto_implexo(todas_validas, bf, e_fora, docs, hoje, avisos, ponteiros_manuais):
+    """Quando duas posições são a mesma pessoa (por mesmo código de ficha, mesmo casal/pais ou regra em familia.json)
+    e ninguém escreveu 'mesmo_que' à mão, escolhe a posição principal e aponta as outras para ela."""
+    def acima_manual(pos):
+        c = pos >> 1
+        while c >= 1:
+            if c in ponteiros_manuais:
+                return True
+            c >>= 1
+        return False
+
+    candidatos = [p for p in todas_validas if not e_fora(p['pos']) and not acima_manual(p['pos'])]
+    por_pos = {p['pos']: p for p in candidatos}
+    vivos_heur = {p['pos'] for p in candidatos if p.get('vivo') is True or parece_viva(p, docs, hoje) is not None}
+    proibidos = set()
+    for par in lista(bf.get('pessoas_distintas')):
+        ps = [q for q in lista(par) if isinstance(q, int) and not isinstance(q, bool)]
+        if len(ps) < 2:
+            avisos.append(f'familia.json: item em "pessoas_distintas" precisa de pelo menos duas posições: {par}')
+            continue
+        for i, a in enumerate(ps):
+            for b in ps[i + 1:]:
+                proibidos.add((min(a, b), max(a, b)))
+
+    uf = {pos: pos for pos in por_pos}
+    membros = {pos: {pos} for pos in por_pos}
+    canon_manual = {}
+
+    def raiz(x):
+        while uf[x] != x:
+            uf[x] = uf[uf[x]]
+            x = uf[x]
+        return x
+
+    def pode_unir(ra, rb, explicito=False):
+        if ra == rb:
+            return False
+        for a in membros[ra]:
+            for b in membros[rb]:
+                if e_ancestral(a, b):
+                    if explicito:
+                        avisos.append(f'familia.json: posições {a} e {b} estão na mesma linha direta e não podem ser a mesma pessoa')
+                    return False
+                if not explicito and (min(a, b), max(a, b)) in proibidos:
+                    return False
+        return True
+
+    def une(a, b, explicito=False):
+        ra, rb = raiz(a), raiz(b)
+        if not pode_unir(ra, rb, explicito):
+            return False
+        if ra > rb:
+            ra, rb = rb, ra
+        uf[rb] = ra
+        membros[ra] |= membros.pop(rb)
+        if rb in canon_manual and ra not in canon_manual:
+            canon_manual[ra] = canon_manual.pop(rb)
+        else:
+            canon_manual.pop(rb, None)
+        return True
+
+    for pos, p in por_pos.items():
+        mq = p.get('mesmo_que')
+        if mq in por_pos and une(pos, mq, explicito=True):
+            canon_manual[raiz(pos)] = mq
+
+    def nome_norm(p):
+        return ' '.join(dobra(str(p.get('nome') or '')).lower().split())
+
+    def sexo_de(p):
+        return p.get('sexo') if p.get('sexo') in ('M', 'F') else ('F' if p['pos'] % 2 else 'M')
+
+    def ano_nasc(p):
+        n = p.get('nasc')
+        if isinstance(n, dict) and ano_de(n.get('ano') or n.get('texto')):
+            return ano_de(n.get('ano') or n.get('texto'))
+        if isinstance(n, (str, int)) and not isinstance(n, bool) and ano_de(n):
+            return ano_de(n)
+        a = str(p.get('anos') or '')
+        if re.search(r'citad|casad|morreu|falec|viv[ia]', a, re.I) and not re.search(r'\d{4}\s*(?:a|até|-|\u2013)\s*\d{4}|nasc|batiz|cerca de \d{4}', a, re.I):
+            return None
+        return ano_de(a)
+
+    def ano_morte(p):
+        m = p.get('morte')
+        if isinstance(m, dict) and ano_de(m.get('ano') or m.get('texto')):
+            return ano_de(m.get('ano') or m.get('texto'))
+        if isinstance(m, (str, int)) and not isinstance(m, bool) and ano_de(m):
+            return ano_de(m)
+        mm = re.search(r'\d{4}\s*(?:a|até|-|\u2013)\s*(\d{4})', str(p.get('anos') or ''))
+        return int(mm[1]) if mm else None
+
+    def anos_ancora(p):
+        xs = [ano_nasc(p), ano_morte(p), *(ano_de(f.get('ano')) for f in lista(p.get('fatos')) if isinstance(f, dict))]
+        xs = [x for x in xs if x]
+        if not xs and p.get('anos'):
+            xs = [int(m) for m in re.findall(r'(?<!\d)\d{4}(?!\d)', str(p['anos']))]
+        return xs
+
+    def compativeis_tempo(a, b, janela=15):
+        na, nb = ano_nasc(a), ano_nasc(b)
+        if na and nb and abs(na - nb) > janela:
+            return False
+        ma, mb = ano_morte(a), ano_morte(b)
+        if ma and mb and abs(ma - mb) > janela:
+            return False
+        aa, ab = anos_ancora(a), anos_ancora(b)
+        if aa and ab and (min(aa) - max(ab) > 35 or min(ab) - max(aa) > 35):
+            return False
+        return True
+
+    todos_vivos_flag = {p['pos'] for p in todas_validas if p.get('vivo') is True}
+    for grupo in lista(bf.get('mesma_pessoa')):
+        ps = [q for q in lista(grupo) if isinstance(q, int) and not isinstance(q, bool)]
+        if len(ps) < 2:
+            avisos.append(f'familia.json: item em "mesma_pessoa" precisa de pelo menos duas posições: {grupo}')
+            continue
+        validos = [q for q in ps if q in por_pos]
+        if any(q in todos_vivos_flag for q in ps) or (validos and parece_viva_grupo([por_pos[q] for q in validos], docs, hoje) is not None):
+            avisos.append(f'familia.json: "mesma_pessoa" não pode incluir pessoa viva: {grupo}')
+            continue
+        if len(validos) < len(ps):
+            avisos.append(f'familia.json: posição de "mesma_pessoa" não existe em pessoas.json: {[q for q in ps if q not in por_pos]}')
+        for q in validos[1:]:
+            une(validos[0], q, explicito=True)
+
+    por_id = {}
+    for p in candidatos:
+        fid = str(p.get('id') or '').strip()
+        if fid:
+            por_id.setdefault(fid, []).append(p)
+    for fid, l in por_id.items():
+        for i, a in enumerate(l):
+            for b in l[i + 1:]:
+                if sexo_de(a) != sexo_de(b) or not compativeis_tempo(a, b, janela=25):
+                    avisos.append(f'código {fid} repetido em fichas incompatíveis ({a["pos"]} e {b["pos"]}): não foram juntadas')
+                    continue
+                une(a['pos'], b['pos'])
+
+    mortos_heur = [p for p in candidatos if p['pos'] not in vivos_heur]
+    sozinhas = set()  # quem foi juntado pelo nome, para avisar no fim
+    mudou = True
+    while mudou:
+        mudou = False
+        por_nome = {}
+        for p in mortos_heur:
+            nm = nome_norm(p)
+            if len(nm.split()) >= 2:
+                por_nome.setdefault((nm, sexo_de(p)), []).append(p)
+        for l in por_nome.values():
+            if len(l) < 2:
+                continue
+            for i, a in enumerate(l):
+                for b in l[i + 1:]:
+                    pa, pb = a['pos'], b['pos']
+                    if raiz(pa) == raiz(pb):
+                        continue
+                    ida, idb = str(a.get('id') or '').strip(), str(b.get('id') or '').strip()
+                    if ida and idb and ida != idb:
+                        continue
+                    if not compativeis_tempo(a, b, janela=15):
+                        continue
+                    filho_igual = pa > 1 and pb > 1 and (pa >> 1) in uf and (pb >> 1) in uf and raiz(pa >> 1) == raiz(pb >> 1)
+                    ca, cb = por_pos.get(pa ^ 1), por_pos.get(pb ^ 1)
+                    conj_igual = bool(ca and cb and ca['pos'] not in vivos_heur and cb['pos'] not in vivos_heur and (raiz(ca['pos']) == raiz(cb['pos']) or (
+                        nome_norm(ca) == nome_norm(cb) and len(nome_norm(ca).split()) >= 2 and compativeis_tempo(ca, cb, janela=15))))
+                    fa, fb = por_pos.get(2 * pa), por_pos.get(2 * pb)
+                    ma, mb = por_pos.get(2 * pa + 1), por_pos.get(2 * pb + 1)
+                    pai_ok = bool(fa and fb and fa['pos'] not in vivos_heur and fb['pos'] not in vivos_heur and (raiz(fa['pos']) == raiz(fb['pos']) or (
+                        nome_norm(fa) == nome_norm(fb) and len(nome_norm(fa).split()) >= 2 and compativeis_tempo(fa, fb, janela=15))))
+                    mae_ok = bool(ma and mb and ma['pos'] not in vivos_heur and mb['pos'] not in vivos_heur and (raiz(ma['pos']) == raiz(mb['pos']) or (
+                        nome_norm(ma) == nome_norm(mb) and len(nome_norm(ma).split()) >= 2 and compativeis_tempo(ma, mb, janela=15))))
+                    # nome igual sozinho não basta: sem data dos dois lados, só junta se o parente ao lado já for a mesma pessoa
+                    com_data = bool(anos_ancora(a) and anos_ancora(b))
+                    if not com_data:
+                        conj_igual = conj_igual and raiz(ca['pos']) == raiz(cb['pos'])
+                    pais_iguais = (pai_ok or mae_ok) and (com_data or (pai_ok and mae_ok and raiz(fa['pos']) == raiz(fb['pos']) and raiz(ma['pos']) == raiz(mb['pos'])))
+                    if (filho_igual or conj_igual or pais_iguais) and une(pa, pb):
+                        mudou = True
+                        sozinhas.update((pa, pb))
+
+    memo_acima = {}
+
+    def acima(pos):
+        if pos not in memo_acima:
+            memo_acima[pos] = sum(1 + acima(q) for q in (2 * pos, 2 * pos + 1) if q in por_pos)
+        return memo_acima[pos]
+
+    def forca_caminho(pos):
+        f, c = 4, pos
+        while c > 1:
+            if c in por_pos:
+                nv = por_pos[c].get('nivel')
+                f = min(f, FORCA_NIVEL[nv] if nv in FORCA_NIVEL else (4 if c in vivos_heur else 2))
+            c >>= 1
+        return f
+
+    canon_de, juntadas = {}, []
+    for rg, occs in sorted(membros.items(), key=lambda kv: min(kv[1])):
+        if len(occs) == 1:
+            only = next(iter(occs))
+            canon_de[only] = only
+            continue
+        ordenadas = sorted(occs)
+        canon = canon_manual.get(rg)
+        if canon not in occs:
+            canon = min(ordenadas, key=lambda q: (
+                0 if (q == 1 or canon_de.get(q >> 1, q >> 1) == (q >> 1)) else 1,
+                -forca_caminho(q),
+                -acima(q),
+                q,
+            ))
+        c_ficha = por_pos[canon]
+        for q in ordenadas:
+            if q != canon:
+                for k in ('sexo', 'anos', 'nasc', 'morte', 'titulo', 'id'):
+                    if not c_ficha.get(k) and por_pos[q].get(k):
+                        v = por_pos[q][k]
+                        c_ficha[k] = dict(v) if isinstance(v, dict) else v
+                if por_pos[q].get('outros_nomes'):
+                    atuais = [str(x) for x in lista(c_ficha.get('outros_nomes')) if x]
+                    for x in lista(por_pos[q].get('outros_nomes')):
+                        if x and str(x) not in atuais and str(x) != c_ficha['nome']:
+                            atuais.append(str(x))
+                    if atuais:
+                        c_ficha['outros_nomes'] = atuais
+        for q in ordenadas:
+            canon_de[q] = canon
+            if q == canon:
+                por_pos[q].pop('mesmo_que', None)
+            else:
+                por_pos[q]['mesmo_que'] = canon
+                if q in sozinhas or canon in sozinhas:
+                    juntadas.append(f'{q} e {canon}')
+    if juntadas:
+        avisos.append('juntei como a mesma pessoa, pelo nome, pela época e pela família: ' + ', '.join(juntadas)
+                      + '. Confira. Se forem duas pessoas, ponha o par em "pessoas_distintas", no familia.json')
 
 
 def dobra(s):
@@ -130,32 +401,43 @@ def fichas(d, chave, nome, avisos):
 def tem_morte(texto):
     """O texto diz que a pessoa morreu? Vale data, "já falecida", "1901 a 1980"."""
     t = str(texto or '')
-    faixas = re.sub(r'\bcitad[oa]s?\b[^,;.]*', '', t, flags=re.I)  # "citada de 1950 a 1960" não é nascimento e morte
+    faixas = re.sub(r'\b(?:citad[oa]s?|entre)\b[^,;.]*', '', t, flags=re.I)  # "citada de 1950 a 1960" e "entre 1940-1945" não são nascimento e morte
     return not SEM_NOTICIA.search(t) and bool(MORTE.search(t) or re.search(r'\d{4}\s*(?:a|até|-|\u2013)\s*\d{4}', faixas))
+
+
+def morreu_no_texto(x, t):
+    """Há notícia da morte em `t`, o que se escreveu da pessoa? Uma faixa de anos só vale como nascimento e morte no campo "anos", ou quando a nota
+    começa por ela com dia e mês, ou é só ela. "Prefeito de 1973 a 1976" e "morou lá de 1975 a 1990" não dizem que alguém morreu."""
+    if SEM_NOTICIA.search(t):
+        return False
+    return tem_morte(x.get('anos')) or bool(MORTE.search(t)) or bool(VIDA_NA_NOTA.match(str(x.get('nota') or '')))
 
 
 def vida_de(registros, docs=(), posicoes=()):
     """Resume tudo o que se escreveu da mesma pessoa. dito: a ficha diz que vive. morreu: há notícia da morte, no ano `morte` se ele é conhecido.
     nasc: o ano em que nasceu. ate: o último ano em que pode ter nascido, por ter casado ou aparecido num papel. visto: um ano solto num texto, que só serve de pista.
-    teto: o mesmo que `ate`, contando também os pais e os filhos. Quem preenche é Gente.vidas()."""
+    depois: "nasceu depois de 1950", que não diz até quando. teto: o mesmo que `ate`, contando também os pais e os filhos. Quem preenche é Gente.vidas()."""
     v = {'dito': any(x.get('vivo') is True for x in registros), 'morreu': False, 'morte': None, 'teto': None}
-    nascs, ate, visto = [], [], []
+    nascs, ate, visto, depois = [], [], [], []
     for x in registros:
         t = str(x.get('anos') or '') if posicoes else '; '.join(str(x.get(k) or '') for k in ('anos', 'nota', 'relacao'))
+        n = quando(x.get('nasc'))
+        limite, apos = limites_do_nascimento(n and n['texto'], x.get('anos'), *(() if posicoes else (x.get('nota'),)))
         m = quando(x.get('morte'))
-        if tem_morte(t) or m and not SEM_NOTICIA.search(m['texto']) and (m['ano'] or tem_morte(m['texto'])):
+        if morreu_no_texto(x, t) or m and not SEM_NOTICIA.search(m['texto']) and (m['ano'] or tem_morte(m['texto'])):
             f = re.search(r'\d{4}\s*(?:a|até|-|\u2013)\s*(?:\d{1,2}/){0,2}(\d{4})', str(x.get('anos') or ''))
             v['morreu'], v['morte'] = True, v['morte'] or (m or {}).get('ano') or f and int(f[1])
         for f in fatos_de(x):
             if re.match(r'(?:Morre|Morreu|Falece|Faleceu)\b(?! (?:o|a) )', str(f.get('texto') or '')):
                 v['morreu'], v['morte'] = True, v['morte'] or ano_de(f.get('ano'))
             ate.append((ano_de(f.get('ano')) or 9999) - (ADULTO if DE_ADULTO.match(str(f.get('texto') or '')) else 0))
-        nascs.append(ano_nasc(x) or 0)
+        nascs.append(0 if apos else limite or ano_nasc(x) or 0)
+        depois.append(apos or 0)
         ate += [u['ano'] - ADULTO for y in [x, *fichas_de(x, 'pares')] for u in casamentos(y) if u['ano']]
         ate += [u - ADULTO for u in (ano_de(c.get('ano')) or ano_de(c.get('texto')) for c in lista(x.get('casou_com')) if isinstance(c, dict)) if u]
         ate += [int(m[1]) - ADULTO for m in JA_ADULTO.finditer(t) if 'nasc' not in m[0]]
-        ate += [int(a) for a in re.findall(r'(?<!\d)\d{4}(?!\d)', str(x.get('anos') or '')) + re.findall(r'\bregistrad[oa]\b[^.;\d]{0,30}(?:\d{1,2}/){0,2}(\d{4})(?!\d)', t, re.I)]  # "citado em 1941": nesse ano já existia
-        visto.append(ano_de(t) or 0)
+        ate += [int(a) for a in ([] if limite or apos else re.findall(r'(?<!\d)\d{4}(?!\d)', str(x.get('anos') or ''))) + re.findall(r'\bregistrad[oa]\b[^.;\d]{0,30}(?:\d{1,2}/){0,2}(\d{4})(?!\d)', t, re.I)]  # "citado em 1941": nesse ano já existia
+        visto.append(0 if limite or apos else ano_de(t) or 0)
     for d in docs:
         for x in lista(d.get('papeis')):
             if isinstance(x, dict) and x.get('pos') in posicoes:
@@ -163,6 +445,7 @@ def vida_de(registros, docs=(), posicoes=()):
                 if re.search('óbito', str(d.get('tipo'))) and re.match(r'(?:[oa] )?falecid', papel, re.I) or re.search(r'já falecid', papel, re.I):
                     v['morreu'] = True
                 ate.append((ano_de(d.get('ano')) or 9999) - (ADULTO if DE_ADULTO.match(papel) else 0))
+    v['depois'] = max(depois, default=0) or None
     v['nasc'], v['ate'], v['visto'] = max(nascs, default=0) or None, min((a for a in ate if a < 9900), default=None), max(visto, default=0) or None
     return v
 
@@ -171,6 +454,8 @@ def decide(v, geracao, hoje):
     """'sim': a ficha diz que vive. 'talvez': não há notícia da morte e podia estar viva, então fica protegida. 'nao': já morreu."""
     if v['dito'] or v['morreu']:
         return 'sim' if v['dito'] else 'nao'
+    if v['depois'] and v['depois'] > hoje - IDADE:
+        return 'talvez'
     if not v['nasc'] and v['teto'] and v['teto'] <= hoje - IDADE:
         return 'nao'
     ano = v['nasc'] or v['ate'] or v['visto']
@@ -178,6 +463,8 @@ def decide(v, geracao, hoje):
 
 
 def motivo_de(v):
+    if v['depois']:
+        return f'nascimento depois de {v["depois"]} e nenhuma notícia da morte'
     return f'nascimento em {v["nasc"]} e nenhuma notícia da morte' if v['nasc'] else f'primeira notícia em {v["ate"] or v["visto"]} e nenhuma da morte' if v['ate'] or v['visto'] else 'nenhuma data, e é de uma geração recente'
 
 
@@ -237,11 +524,11 @@ def origem_certa(x, onde, avisos):
         avisos.append(f'{onde}: "origem" fora do formato, saiu. Escreva "Portugal" ou {{"lugar": "Portugal", "provavel": true}}')
 
 
-SO_DO_VIVO = ('id', 'nome', 'sexo', 'rel', 'relacao', 'lado', 'par', 'par_id', 'nivel', 'ordem', 'mesmo_que', 'filho_de', 'irmao_de', 'casou_com', 'novo', 'anotado', 'mudado', 'filhos', 'irmaos', 'pares')
+SO_DO_VIVO = ('id', 'pos', 'nome', 'sexo', 'rel', 'relacao', 'lado', 'par', 'par_id', 'nivel', 'ordem', 'mesmo_que', 'filho_de', 'irmao_de', 'casou_com', 'novo', 'anotado', 'mudado', 'filhos', 'irmaos', 'pares', 'outro_lado')
 
 
-def parente(x, geracao, hoje, tratados, nomes):
-    """Irmão, tio, sobrinho ou outro par. Se está vivo, ou pode estar, ficam só o nome, o sexo e o lugar na família."""
+def parente(x, geracao, hoje, tratados, nomes, com_vivos=False):
+    """Irmão, tio, sobrinho ou outro par. Se está vivo, ou pode estar, ficam só o nome, o sexo e o lugar na família. Com com_vivos, fica tudo."""
     x = dict(x)
     vida = x.pop('_vida', None) or decide(vida_de([x]), geracao, hoje)
     vivo = vida != 'nao'
@@ -249,8 +536,10 @@ def parente(x, geracao, hoje, tratados, nomes):
         tratados.append(str(x['nome']))
     for k, g in (('filhos', geracao - 1), ('irmaos', geracao), ('pares', geracao)):
         if x.get(k):
-            x[k] = [parente(y, g, hoje, tratados, nomes) for y in fichas_de(x, k)]
-    if vivo:
+            x[k] = [parente(y, g, hoje, tratados, nomes, com_vivos) for y in fichas_de(x, k)]
+    if x.get('outro_lado'):  # o outro pai ou a outra mãe de um meio-irmão, e quem vem acima: cada um com a posição na árvore do irmão
+        x['outro_lado'] = [parente(y, geracao + ger(y['pos']) - 1, hoje, tratados, nomes, com_vivos) for y in fichas_de(x, 'outro_lado') if isinstance(y.get('pos'), int) and not isinstance(y['pos'], bool) and y['pos'] > 1]
+    if vivo and not com_vivos:
         nomes.update({str(n): x.get('sexo') for n in lista(x.get('outros_nomes')) if n})  # sai da ficha, mas ainda precisa sair dos textos
         x = {k: x[k] for k in SO_DO_VIVO if x.get(k)}
         for k in ('rel', 'relacao'):
@@ -335,7 +624,7 @@ def anos_da_nota(nota):
     """"14/08/1936 a 09/11/1996, no Rio" vira "1936 a 1996", para caber embaixo do nome."""
     t, data = str(nota or ''), r'(?:\d{1,2}/)?(?:\d{1,2}/)?(\d{4})\b'
     m = re.match(rf'(cerca de )?{data} (?:a|até) {data}', t)
-    if m:
+    if m and VIDA_NA_NOTA.match(t):
         return f'{m[1] or ""}{m[2]} a {m[3]}'
     n = re.search(rf'\b(nasceu|batizad[oa]) ((?:[^\W\d]+ ){{1,5}}){data}', t, re.I)
     f, c = re.search(rf'\b(?:morreu|faleceu)\b[^.;\d]{{0,30}}{data}', t, re.I), re.search(rf'\bcasou em {data}', t, re.I)
@@ -772,7 +1061,7 @@ class Gente:
             vida[a] = vida_de(escrito[a])
             if POSICAO.fullmatch(a):
                 v, g[a] = da_posicao(int(a[1:]))
-                vida[a] = {**v, 'nasc': v['nasc'] or vida[a]['nasc'], 'ate': min(filter(None, (v['ate'], vida[a]['ate'])), default=None)}
+                vida[a] = {**v, 'nasc': v['nasc'] or vida[a]['nasc'], 'depois': v['depois'] or vida[a]['depois'], 'ate': min(filter(None, (v['ate'], vida[a]['ate'])), default=None)}
             vida[a]['teto'] = vida[a]['ate']
         # O filho nasceu quando os pais já eram grandes, e antes de eles morrerem. O ano escrito na ficha vale mais do que essa conta.
         pais, mudou = {a: self.pais(a) for a in vida}, True
@@ -793,12 +1082,12 @@ class Gente:
         for x, y, k, gx in self.linhas:  # a linha segue a pessoa. Se um dos nomes dela está vivo, protege a linha toda
             x['_vida'] = max(x.get('_vida') or 'nao', self.vida[k] if k else decide(vida_de([y]), gx, hoje), key=('nao', 'talvez', 'sim').index)
 
-    def saida(self):
+    def saida(self, com_vivos=False):
         """O que a página recebe em "parentes": quem não está escrito dentro da ficha de um antepassado. Pares de (ficha, geração)."""
         r = []
         for k in self.novos:
             x = {a: b for a, b in self.nos[k]['x'].items() if a not in ('slug', 'relacao')}
-            vivo = lambda u: self.vivo[k] or self.vivo[self.c(u['com'])]
+            vivo = lambda u: not com_vivos and (self.vivo[k] or self.vivo[self.c(u['com'])])
             x['casou_com'] = [{a: b for a, b in u.items() if a in ('com', 'ordem', 'nivel')} if vivo(u) else u for u in x.get('casou_com') or []]
             r.append(({**x, 'id': k, 'filho_de': self.pais(k), 'novo': k.startswith('n:')}, self.nos[k]['g']))
         for k in dict.fromkeys(self.mudou):  # já está numa ficha, mas a linha disse quem é o outro pai
@@ -923,8 +1212,14 @@ class Esconde:
 
 # ---------- a montagem ----------
 
-def monta(dados, fotos, sem_vivos=False, hoje=None):
-    """Lê a pasta dos dados e devolve (html, avisos, conta)."""
+def quem_vive(dados, hoje=None):
+    """({nome: sexo} de quem está vivo ou pode estar, {nomes dos falecidos}), com os parentes de todos os arquivos.
+    É a mesma conta da página. O lançamento e as provas usam para não escrever o nome de quem vive."""
+    return monta(dados, '.', hoje=hoje, so_nomes=True)
+
+
+def monta(dados, fotos, sem_vivos=False, hoje=None, com_vivos=False, so_nomes=False):
+    """Lê a pasta dos dados e devolve (html, avisos, conta). so_nomes: para antes, e devolve quem_vive()."""
     dados, fotos = pathlib.Path(dados), pathlib.Path(fotos)
     hoje = hoje or datetime.date.today().year
     avisos = []
@@ -963,6 +1258,9 @@ def monta(dados, fotos, sem_vivos=False, hoje=None):
             continue
         p = dict(raw)
         p['nome'] = ' '.join(str(p['nome']).split())
+        if p.get('conjuge'):  # outro jeito de escrever "pares"
+            p['pares'] = lista(p.get('pares')) + [y for y in fichas_de(p, 'conjuge') if y['nome'] not in [z['nome'] for z in fichas_de(p, 'pares')]]
+        p.pop('conjuge', None)
         por_pos_todos[pos] = p
         todas_validas.append(p)
 
@@ -1001,6 +1299,12 @@ def monta(dados, fotos, sem_vivos=False, hoje=None):
             else:
                 p['mesmo_que'] = atual
                 raiz_grupo[pos] = atual
+
+    ponteiros_manuais = {p['pos']: p['mesmo_que'] for p in todas_validas if p.get('mesmo_que') and not e_fora(p['pos'])}
+    auto_implexo(todas_validas, bf, e_fora, brutos, hoje, avisos, ponteiros_manuais)
+    for p in todas_validas:
+        mq = p.get('mesmo_que')
+        raiz_grupo[p['pos']] = mq if mq in por_pos_todos else p['pos']
 
     # Agrupa canônica + ponteiros (incluindo quem está em 'fora') e decide vivo/morto antes de chamar anota()
     grupos = {}
@@ -1042,17 +1346,15 @@ def monta(dados, fotos, sem_vivos=False, hoje=None):
 
     pessoas, vistos, vivos, nomes_vivos, nomes_mortos, ditos = [], set(), set(), {}, set(), set()
 
-    def anota(x):
+    def anota(x, desce=True):
         formas = {str(x['nome']), *(n for n in escritas(x['nome']) if n)}  # "Izolina (ou Isolina)" são dois nomes
         if x.get('vivo'):
             nomes_vivos.update({n: x.get('sexo') for n in formas})
             ditos.update(() if x.get('sem_noticia') else formas)
         else:
             nomes_mortos.update(formas, (str(n) for n in lista(x.get('outros_nomes'))))
-        for k in ('filhos', 'irmaos', 'pares'):
-            for y in x.get(k) or []:
-                if x.get('pos') is None:
-                    anota(y)
+        for y in [y for k in ('filhos', 'irmaos', 'pares', 'outro_lado') for y in x.get(k) or []] if desce else ():
+            anota(y)
 
     def nivel_certo(x, onde, padrao='certo'):
         if x.get('nivel') not in NIVEIS:
@@ -1067,11 +1369,11 @@ def monta(dados, fotos, sem_vivos=False, hoje=None):
             ok = [x for x in lista(p.get(k)) if isinstance(x, dict) and x.get('nome')]
             if len(ok) < len(lista(p.get(k))):
                 avisos.append(f'{pos}: em "{k}", {len(lista(p.get(k))) - len(ok)} sem nome, pulado')
-            p[k] = [parente(x, ger(pos) - (k in ('filhos', 'irmaos_e_filhos')), hoje, tratados, nomes_vivos) for x in ok]
+            p[k] = [parente(x, ger(pos) - (k in ('filhos', 'irmaos_e_filhos')), hoje, tratados, nomes_vivos, com_vivos) for x in ok]
             for x in p[k]:
                 if k != 'irmaos_e_filhos':
                     nivel_certo(x, f'{pos}: nível desconhecido em "{k}"', 'familia' if k == 'pares' else 'certo')
-                if k == 'pares' and p['vivo']:
+                if k == 'pares' and p['vivo'] and not com_vivos:
                     x.pop('casamento', None)
                 anota(x)
         if tratados:
@@ -1086,13 +1388,14 @@ def monta(dados, fotos, sem_vivos=False, hoje=None):
         if pos != raiz_g and not grupo_vivo[raiz_g]:
             for k in ('sexo', 'anos', 'nasc', 'morte', 'titulo', 'id'):
                 if not p.get(k) and canon.get(k):
-                    p[k] = canon[k]
+                    p[k] = dict(canon[k]) if isinstance(canon[k], dict) else canon[k]
             if not p.get('outros_nomes') and canon.get('outros_nomes'):
                 p['outros_nomes'] = list(canon['outros_nomes'])
         if vida[raiz_g] == 'talvez' and raiz_g not in motivo_avisado:
             motivo_avisado.add(raiz_g)
             avisos.append(f'{pos} {p["nome"]}: {motivo_de(gente.resumo[gente.c(f"p{pos}")])}. Foi tratada como viva, e a página diz "sem notícia da morte". Se já morreu, preencha "morte" (sem data, escreva "Já morreu")')
-        if grupo_vivo[raiz_g]:  # de quem está vivo só entram o nome, o sexo e os irmãos
+        p['vivo'] = grupo_vivo[raiz_g]
+        if grupo_vivo[raiz_g]:
             vivos.add(pos)
             nomes_grupo = []
             for m in grupos[raiz_g]:
@@ -1103,7 +1406,8 @@ def monta(dados, fotos, sem_vivos=False, hoje=None):
             if vida[raiz_g] == 'sim':
                 ditos.update(nomes_grupo)
             else:
-                ficha_viva['sem_noticia'] = True
+                ficha_viva['sem_noticia'] = p['sem_noticia'] = True
+        if grupo_vivo[raiz_g] and not com_vivos:  # de quem está vivo só entram o nome, o sexo e a família
             if p.get('mesmo_que'):
                 ficha_viva['mesmo_que'] = p['mesmo_que']
             else:
@@ -1112,7 +1416,8 @@ def monta(dados, fotos, sem_vivos=False, hoje=None):
                 dos_lados(ficha_viva, campos)
             pessoas.append(ficha_viva)
             continue
-        p['vivo'] = False
+        if p['vivo']:
+            p['nivel'] = p.get('nivel') or 'certo'
         origem_certa(p, f'{pos} {p["nome"]}', avisos)
         if p.get('nivel') not in NIVEIS:
             avisos.append(f'{pos} {p["nome"]}: nível desconhecido ({p.get("nivel")}), virou "familia"')
@@ -1121,7 +1426,7 @@ def monta(dados, fotos, sem_vivos=False, hoje=None):
             v = p.get(k)
             v = {'texto': str(v)} if isinstance(v, (str, int)) and v else v if isinstance(v, dict) else None
             if v:
-                v = {'texto': str(v.get('texto') or v.get('ano') or ''), 'ano': ano_de(v.get('ano')), 'lugar': v.get('lugar') or None}
+                v = {'texto': str(v.get('texto') or v.get('ano') or ''), 'ano': ano_de(v.get('ano')), 'lugar': v.get('lugar') or None, **({'pais': str(v['pais'])} if v.get('pais') else {})}
             p[k] = v
         for k in ('outros_nomes', 'historia', 'duvidas'):
             p[k] = [str(x) for x in lista(p.get(k)) if x]
@@ -1134,14 +1439,14 @@ def monta(dados, fotos, sem_vivos=False, hoje=None):
         p['fatos'] = fatos
         p['passo'] = p.get('passo') if isinstance(p.get('passo'), dict) else {}
         p['passo']['docs'] = [str(x) for x in lista(p['passo'].get('docs'))]
-        if p.get('casamento') and grupo_vivo[raiz_grupo[pos ^ 1]]:  # a data também é de quem está vivo
+        if p.get('casamento') and not com_vivos and grupo_vivo[raiz_grupo[pos ^ 1]]:  # a data também é de quem está vivo
             p.pop('casamento')
         dos_lados(p, ('irmaos', 'pares', 'irmaos_e_filhos') + (('filhos',) if p.get('filhos') else ()))
-        anota(p)
+        anota(p, False)  # os de lado já passaram por dos_lados()
         pessoas.append(p)
     parentes, tratados = [], []
-    for x, g in gente.saida():
-        x = parente(x, g, hoje, tratados, nomes_vivos)
+    for x, g in gente.saida(com_vivos):
+        x = parente(x, g, hoje, tratados, nomes_vivos, com_vivos)
         nivel_certo(x, f'{x["id"]}: nível desconhecido')
         anota(x)
         parentes.append(x)
@@ -1149,14 +1454,16 @@ def monta(dados, fotos, sem_vivos=False, hoje=None):
         avisos.append(f'parentes sem notícia de morte, tratados como pessoa viva: {", ".join(tratados)}')
     for x in [y for p in pessoas for k in DENTRO for z in p.get(k) or [] for y in cada(z)] + [y for x in parentes for y in cada(x)]:
         origem_certa(x, x['nome'], avisos)
+    if so_nomes:
+        return nomes_vivos, nomes_mortos
     if 1 not in vistos:
         raise SystemExit('pessoas.json: falta a posição 1. É dela que a árvore sobe.')
     for pos in sorted(vistos):
         if pos > 1 and pos >> 1 not in vistos:
             avisos.append(f'{pos}: o filho dela ou dele ({pos >> 1}) não está na lista')
 
-    # avisa se há antepassados pendurados acima de um ponteiro mesmo_que (eles ficam fora do desenho)
-    ponteiros = {p['pos']: p['mesmo_que'] for p in pessoas if p.get('mesmo_que')}
+    # avisa se há antepassados pendurados acima de um ponteiro mesmo_que escrito à mão (eles ficam fora do desenho)
+    ponteiros = {p['pos']: p['mesmo_que'] for p in pessoas if p.get('mesmo_que') and p['pos'] in ponteiros_manuais}
     for pos in sorted(vistos):
         anc = pos >> 1
         while anc >= 1:
@@ -1182,7 +1489,8 @@ def monta(dados, fotos, sem_vivos=False, hoje=None):
         dono = next((por_pos_todos[x['pos']]['nome'] if x.get('pos') in vivos else str(x['nome']) for x in d['papeis'] if (x.get('pos') in vivos or not x.get('pos') and so_de_vivo(x.get('nome'))) and NASCEU.match(str(x.get('papel') or ''))), None)
         no_titulo = REGISTRO_DE.match(d['titulo'])
         dono = dono or no_titulo and so_de_vivo(no_titulo[1]) and no_titulo[1]
-        d['_nasc'] = bool(dono)
+        d['_nasc'] = bool(dono) and not com_vivos
+        d['_vivo'] = d['_vivo'] and not com_vivos
         if d['_nasc']:
             avisos.append(f'{s}: é o registro de uma pessoa viva. A data, o lugar, a foto, o link e o texto saíram. Ficou só o que prova quem são os pais')
             d = so_a_prova(d, dono, len(registros) + 1)
@@ -1285,8 +1593,11 @@ def monta(dados, fotos, sem_vivos=False, hoje=None):
     ramos = {r: n if escolhidos.get(str(r)) or vezes.count(som(n)) < 2 else f'{n} ({DE[r]})' for r, n in ramos.items()}
     curtos = bf.get('nomes_curtos') if isinstance(bf.get('nomes_curtos'), dict) else {}
     familia = {'titulo': str(bf.get('titulo') or 'Nossa família'), 'ramos': {r: {'nome': n} for r, n in ramos.items()}, 'fora': sorted(fora),
-               'nomes_curtos': {k: str(v) for k, v in curtos.items() if str(k).isdigit() and int(k) not in vivos},
-               'outra_arvore': outra_arvore(bf.get('outra_arvore'), sem_vivos, avisos), 'sem_vivos': bool(sem_vivos), 'feita': datetime.date.today().strftime('%d/%m/%Y')}
+               'nomes_curtos': {k: str(v) for k, v in curtos.items() if str(k).isdigit() and (com_vivos or int(k) not in vivos)},
+               'outra_arvore': outra_arvore(bf.get('outra_arvore'), sem_vivos, avisos), 'sem_vivos': bool(sem_vivos), 'com_vivos': bool(com_vivos), 'feita': datetime.date.today().strftime('%d/%m/%Y')}
+    titulos = bf.get('lados') if isinstance(bf.get('lados'), dict) else {}  # o título de quando a página mostra um lado só
+    if any(titulos.get(k) for k in ('pai', 'mae')):
+        familia['lados'] = {k: str(titulos[k]) for k in ('pai', 'mae') if titulos.get(k)}
     descartados = fichas(bp, 'descartados', 'pessoas.json', avisos)
 
     # fotos
@@ -1366,7 +1677,8 @@ def monta(dados, fotos, sem_vivos=False, hoje=None):
     return pagina, avisos, conta
 
 
-DENTRO = ('irmaos', 'pares', 'filhos', 'irmaos_e_filhos')
+DENTRO = ('irmaos', 'pares', 'filhos', 'irmaos_e_filhos', 'outro_lado')
+DE_LADO = ('irmaos', 'pares', 'conjuge', 'filhos', 'irmaos_e_filhos')  # onde os parentes ficam na ficha de um antepassado, em pessoas.json
 
 
 def cada(x):
@@ -1552,16 +1864,19 @@ def main(argv=None):
     a.add_argument('fotos', nargs='?', help='pasta das fotos (padrão: fotos, ao lado da pasta dos dados)')
     a.add_argument('saida', nargs='?', help='arquivo que será criado (padrão: arvore.html, ao lado da pasta dos dados)')
     a.add_argument('--sem-vivos', action='store_true', help='troca o nome de quem está vivo por "Pessoa viva" dentro do próprio arquivo')
+    a.add_argument('--com-vivos', action='store_true', help='põe também as datas, os lugares e os documentos de quem está vivo. Só para guardar em casa: nunca em site aberto')
     o = a.parse_args(argv)
     dados = pathlib.Path(o.dados).resolve()
     fotos = pathlib.Path(o.fotos) if o.fotos else dados.parent / 'fotos'
+    if o.sem_vivos and o.com_vivos:
+        raise SystemExit('--sem-vivos e --com-vivos pedem coisas contrárias: escolha uma.')
     saida = pathlib.Path(o.saida) if o.saida else dados.parent / ('arvore-sem-vivos.html' if o.sem_vivos else 'arvore.html')
     if hasattr(sys.stdout, 'reconfigure'):
-        sys.stdout.reconfigure(errors='replace')
-    pagina, avisos, n = monta(dados, fotos, o.sem_vivos)
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    pagina, avisos, n = monta(dados, fotos, o.sem_vivos, com_vivos=o.com_vivos)
     saida.write_text(pagina, 'utf-8')
     print(f'{saida}  {len(pagina.encode()) / 1048576:.1f} MB. Pessoas: {n["pessoas"]}, documentos: {n["documentos"]}, fotos: {n["fotos"]}, lugares: {n["lugares"]}, histórias: {n["historias"]}.')
-    print(f' {n["vivos"]} {"pessoa viva" if n["vivos"] == 1 else "pessoas vivas"}: ' + ('os nomes não estão no arquivo.' if o.sem_vivos else 'só o nome, o sexo e o lugar na família estão no arquivo. Para mostrar a outras pessoas, use --sem-vivos.'))
+    print(f' {n["vivos"]} {"pessoa viva" if n["vivos"] == 1 else "pessoas vivas"}: ' + ('os nomes não estão no arquivo.' if o.sem_vivos else 'com os dados, por causa de --com-vivos. NÃO ponha este arquivo em site aberto.' if o.com_vivos else 'só o nome, o sexo e o lugar na família estão no arquivo. Para mostrar a outras pessoas, use --sem-vivos.'))
     c = n['linhas']
     print(f' Parentes de lado: {n["parentes"]}, com {n["lados_vivos"]} {"pessoa viva" if n["lados_vivos"] == 1 else "pessoas vivas"}.' + (f' Em irmaos_e_filhos há {c["linhas"]} linhas, com {c["nomes"]} nomes: {c["juntaram"]} já estavam na árvore, {c["entraram"]} {"entrou" if c["entraram"] == 1 else "entraram"} agora e {len(c["fora"])} {"ficou" if len(c["fora"]) == 1 else "ficaram"} só na ficha.' if c['linhas'] else ''))
     if n['anotados']:

@@ -93,7 +93,7 @@ function limpaOcultos() {
 }
 function refaz(e) { // quando muda o que se pode mostrar, ou quando alguém é anotado
   const chega = e?.type === 'gente' && estado.aba === 'arvore' && atual() === familia && familia.vista.raf; // a Família já está levando a pessoa nova para o lugar: desenhar de novo cortaria o movimento
-  refeita++; memo.clear(); memoQ.clear(); feitas.clear(); fichario = null; botoes(); legenda();
+  refeita++; memo.clear(); memoQ.clear(); feitas.clear(); fichario = null; botoes(); legenda(); if (RECORTES.length) { recorte.poe(); ajustaTitulo(); }
   for (const v of Object.values(JEITOS)) if (!chega || v !== familia) v.refaz?.();
   if (estado.aba === 'arvore') { if (!chega) atual().desenha(); } else { const s = $('#aba-' + estado.aba), y = s.scrollTop; PAGINAS[estado.aba](); feitas.add(estado.aba); s.scrollTop = y; }
   if (estado.esconder) limpaOcultos();
@@ -250,8 +250,8 @@ function abreBusca() { if (visor.open) visor.close(); menu.fecha(true, false); e
    Cada ficha: q (o que abre), n (nome), o (outros nomes), g (o parentesco), s (o que vai embaixo), t (ramo) e o selo ou a foto. */
 function fichas() {
   const f = (at, n, s, x = {}) => { const chaves = [n, ...(x.o || [])].map(chato); if (x.g) PARENTESCO.set(chaves, jeitosDeDizer(x.g)); return { at, n, s: s.filter(Boolean).join(', '), chaves, ...x }; };
-  const gente = [...PES.keys()].filter(q => !FORA.has(q)).sort((a, b) => a - b).map(pos => { const p = PES.get(pos), v = VIVOS.has(pos); return f(`data-pos="${pos}"`, nome(pos), [pos > 1 ? maiuscula(grau(pos)) : '', lado(pos), anos(p)], { o: v ? [] : p.outros_nomes, g: grau(pos), t: ramo(pos), selo: pos > 1 && !v ? nivel(pos) : '' }); });
-  const par = [...GENTE.values()].filter(n => !n.pos && !n.mesmo).map(n => f(`data-gente="${esc(n.id)}"`, nomeDe(n.id), [maiuscula(relacaoCom(n.id)), anosDe(n.id)], { g: relacaoCom(n.id).split(' ')[0], t: n.ramo, selo: n.vivo ? '' : n.nivel }));
+  const gente = [...PES.keys()].filter(q => !FORA.has(q)).sort((a, b) => a - b).map(pos => { const p = PES.get(pos), v = oculto(pos); return f(`data-pos="${pos}"`, nome(pos), [pos > 1 ? maiuscula(grau(pos)) : '', lado(pos), anos(p)], { o: v ? [] : p.vivo && estado.esconder ? [] : p.outros_nomes, g: grau(pos), t: ramo(pos), selo: pos > 1 && !v ? nivel(pos) : '' }); });
+  const par = [...GENTE.values()].filter(n => !n.pos && !n.mesmo).map(n => f(`data-gente="${esc(n.id)}"`, nomeDe(n.id), [maiuscula(relacaoCom(n.id)), anosDe(n.id)], { g: relacaoCom(n.id).split(' ')[0], t: n.ramo, selo: omite(n) ? '' : n.nivel }));
   const lugs = [...LUG.values()].map(l => f(`data-lug="${esc(l.slug)}"`, l.nome, [l.regiao], { ic: 'lugar' })), hist = HIST.map(h => f(`data-hist="${esc(h.slug)}"`, troca(h.titulo), [h.anos], { o: [troca(h.resumo)], ic: 'historias' }));
   const docs = ordemDocs().map(d => f(`data-slug="${esc(d.slug)}"`, troca(d.titulo), [tipoNome(d.tipo), dataBonita(d.data) || d.ano], { ic: 'documentos', foto: foto(d) }));
   return [['Antepassados', gente, 40], ['Outros parentes', par, 24], ['Histórias', hist, 6], ['Lugares', lugs, 6], ['Documentos', docs, 14]];
@@ -370,7 +370,7 @@ for (const d of [busca, visor]) d.addEventListener('click', e => { if (e.target 
 /* O título é da família e pode ser comprido. Primeiro some o nome da outra árvore, depois a letra diminui, depois ele vai em duas linhas */
 function ajustaTitulo() {
   const p = $('.titulo-p'), h = $('.topo h1'), b = $('#bInicio'); h.style.fontSize = ''; h.classList.remove('duas'); p.classList.remove('so-desenho');
-  p.style.width = '100%'; const livre = p.clientWidth - 12, cabe = () => b.scrollWidth + ($('#aOutra').offsetWidth || 0) <= livre; h.style.flex = 'none'; b.style.maxWidth = 'none';
+  p.style.width = '100%'; const livre = p.clientWidth - 12, cabe = () => b.scrollWidth + ($('#aOutra').offsetWidth || $('#bInteira').offsetWidth || 0) <= livre; h.style.flex = 'none'; b.style.maxWidth = 'none';
   if (!cabe()) p.classList.add('so-desenho');
   for (const f of [17.5, 16]) if (!cabe()) h.style.fontSize = f + 'px';
   h.classList.toggle('duas', !cabe()); p.style.width = h.style.flex = b.style.maxWidth = '';
@@ -388,7 +388,17 @@ addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimati
 /* ---------- Começo ---------- */
 document.body.dataset.aba = 'arvore';
 if (!HIST.length) $('[data-aba=historias]').hidden = true; // sem histórias, a aba não aparece
-if (FAM.outra_arvore) { const a = $('#aOutra'), t = FAM.outra_arvore.nome; a.href = encodeURIComponent(FAM.outra_arvore.arquivo); a.title = 'Abrir a outra árvore: ' + t; a.setAttribute('aria-label', a.title); $('span', a).textContent = t; a.hidden = false; }
+/* A família inteira ou um lado só. A troca refaz a página: as posições e os endereços de todo mundo mudam. Ver recorta e doIrmao, em js/1-base.js */
+const recorte = (() => {
+  const s = $('#sRecorte'), b = $('#bInteira'), diz = r => r[0] === 'i' ? troca(tituloDoIrmao(IRMAOS_R.find(q => 'i' + q.i === r).x)) : r === '2' ? 'Só o lado do pai' : 'Só o lado da mãe';
+  const vai = r => { guarda.poe('recorte', r); if (guarda.le('recorte') === r) location.reload(); else { s.value = RECORTE; recado('Este navegador não deixa a página lembrar da escolha, e por isso ela não muda.'); } };
+  const poe = () => { // os nomes mudam quando se esconde quem está vivo
+    if (!RECORTES.length) return; s.innerHTML = `<option value="">Família inteira</option>${RECORTES.map(r => `<option value="${r}">${esc(diz(r))}</option>`).join('')}`; s.value = RECORTE; $('#linhaRecorte').hidden = false;
+    if (RECORTE) { $('#bInicio span').textContent = document.title = troca(FAM.titulo); b.hidden = false; }
+  };
+  s.addEventListener('change', () => vai(s.value)); b.addEventListener('click', () => vai('')); poe(); return { poe };
+})();
+if (FAM.outra_arvore && !RECORTE) { const a = $('#aOutra'), t = FAM.outra_arvore.nome; a.href = encodeURIComponent(FAM.outra_arvore.arquivo); a.title = 'Abrir a outra árvore: ' + t; a.setAttribute('aria-label', a.title); $('span', a).textContent = t; a.hidden = false; }
 if (FAM.sem_vivos) $('#bVivos').hidden = true; // nesta versão os nomes já não estão no arquivo
 for (const v of Object.values(JEITOS)) v.monta();
 document.addEventListener('gente', refaz); // alguém foi anotado na página. Depois das vistas, que preparam o movimento de quem chega

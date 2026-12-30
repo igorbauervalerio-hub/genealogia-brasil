@@ -12,7 +12,7 @@ const familia = (() => {
   const nasceu = n => n.nasc?.ano || +(/^(?:cerca de |por volta de )?(\d{4})/i.exec(n.anos || '') || /(?:nasc\w+|batizad[oa])\D{0,24}(\d{4})/i.exec(n.anos || '') || [])[1] || null;
   const curto = id => { const n = noDe(id); if (n.pos) return primeiro(n.pos); const p = nomeDe(id).split(' '); return /^(Maria|José|João|Anna|Ana|Ant[oôó]ni[oa]|Joanna|Manoel|Manuel|Francisc[oa])$/.test(p[0]) && p[1] && !/^d[aeo]s?$/.test(p[1]) ? p[0] + ' ' + p[1] : p[0] === 'Pessoa' ? 'pessoa viva' : p[0]; };
   const relacao = id => { const n = noDe(id); if (n.pos === 1) return 'A árvore começa aqui'; const r = relacaoCom(id); return r ? maiuscula(r) + daRaiz() + (n.pos && lado(n.pos) ? ', ' + lado(n.pos) : '') : ''; };
-  const fala = id => { const n = noDe(id), r = relacaoCom(id); return [nomeDe(id), r && r + daRaiz(), anosDe(id), n.pos === 1 || n.vivo ? '' : NIVEIS[n.nivel].rot].filter(Boolean).join(', '); };
+  const fala = id => { const n = noDe(id), r = relacaoCom(id); return [nomeDe(id), r && r + daRaiz(), anosDe(id), n.pos === 1 || omite(n) ? '' : NIVEIS[n.nivel].rot].filter(Boolean).join(', '); };
 
   /* A cor do ramo é de quem é do sangue da família. Quem entrou por casamento fica em folha branca, como na Árvore. */
   const sangue = new Map();
@@ -24,7 +24,7 @@ const familia = (() => {
   /* Uma frase da história: a primeira que diz alguma coisa. Sem história, a nota ou o primeiro fato. */
   const semMarcas = s => String(s ?? '').replace(/\[\[[\w-]+\|([^\]]+)\]\]/g, '$1').replace(/\s+/g, ' ').trim();
   function frase(id) {
-    const n = noDe(id); if (n.vivo) return ''; const p = n.pos && PES.get(n.pos), f = p && [...(p.fatos || [])].filter(x => x.texto).sort((a, b) => (a.ano || 9999) - (b.ano || 9999))[0];
+    const n = noDe(id); if (omite(n)) return ''; const p = n.pos && PES.get(n.pos), f = p && [...(p.fatos || [])].filter(x => x.texto).sort((a, b) => (a.ano || 9999) - (b.ano || 9999))[0];
     let t = semMarcas([p?.historia].flat().filter(Boolean).join(' ')) || (n.nota ? maiuscula(semMarcas(n.nota)) : '') || (f ? semMarcas(f.texto) : ''); if (!t) return '';
     if (!/[.!?…”"]$/.test(t)) t += '.';
     const l = []; let de = 0; for (const m of t.matchAll(/[.!?…]["”]?(?=\s+["“]?\p{Lu}|\s*$)/gu)) { if (/(?:^|\s)(?:\p{Lu}|Dr|Dra|Sr|Sra|Cel|Cap|Ten|Maj|Pe|Sto|Sta|No|n)\.$/u.test(t.slice(0, m.index + 1))) continue; l.push(t.slice(de, m.index + m[0].length).trim()); de = m.index + m[0].length; if (l.length > 2) break; }
@@ -34,9 +34,9 @@ const familia = (() => {
 
   /* ---------- as peças ---------- */
   const chave = id => { let k = id; for (let i = 2; usados.has(k); i++) k = `${id}*${i}`; usados.add(k); return k; };
-  const classe = n => `t${n.ramo} n-${n.pos === 1 ? 'raiz' : n.nivel}${n.vivo ? ' vivo' : ''}${daFamilia(n.id) ? '' : ' fora'}`;
+  const classe = n => `t${n.ramo} n-${n.pos === 1 ? 'raiz' : n.nivel}${omite(n) ? ' vivo' : ''}${daFamilia(n.id) ? '' : ' fora'}`;
   const inteiro = t => esc(t).replace(/(?<!\S)(?=\S{3,14}(?!\S))\S+-\S+/g, '<span class="nq">$&</span>'); // "Bem-te-vi" não quebra no hífen
-  const seloDe = n => n.pos === 1 || n.vivo ? '' : selo(n.nivel, n.ramo);
+  const seloDe = n => n.pos === 1 || omite(n) ? '' : selo(n.nivel, n.ramo);
   function cartao(id, { cl = '', nm = nomeDe(id), linhas = [anosDe(id)], depois = '' } = {}) {
     const n = noDe(id), pos = n.pos ? ` data-pos="${n.pos}"` : '';
     return `<div class="cx ${classe(n)} ${cl}" data-chave="${esc(chave(n.id))}" data-de="${esc(n.id)}"><i class="fd"></i><button type="button" class="cp cel" data-quem="${esc(n.id)}"${pos} aria-label="${esc(fala(n.id))}"><span class="cc">${seloDe(n)}<span class="tx"><b>${inteiro(nm)}</b>${linhas.filter(Boolean).map(l => l.startsWith('<') ? l : `<small>${T(l)}</small>`).join('')}</span></span></button>${depois}</div>`;
@@ -101,7 +101,7 @@ const familia = (() => {
     const flag = o && estado.origem !== 'nao' ? `<span class="band" data-bandeira="${esc(n.id)}">${bandeira(o.codigo, { provavel: o.provavel, tam: 18 })}</span>` : '';
     return `<div class="cx foco ${classe(n)}${dito ? ' dito' : ''}" data-chave="${esc(chave(n.id))}" data-de="${esc(n.id)}"><i class="fd"></i><div class="cc"><p class="rel">${relacao(n.id).split(/(?<=,) /).map(x => `<span>${esc(x)}</span>`).join(' ')}</p><h2 class="${tam}"><button type="button" class="cp cel" data-quem="${esc(n.id)}"${n.pos ? ` data-pos="${n.pos}"` : ''} aria-label="${esc(fala(n.id))}. Abrir a ficha">${inteiro(nm)}</button></h2>
       ${an && n.pos !== 1 || lugar && !dito ? `<p class="meta">${an && n.pos !== 1 ? `<span>${T(maiuscula(an))}</span>` : ''}${lugar && !dito ? `<span class="lg-o">${flag}${esc(lugar)}</span>` : ''}</p>` : ''}${f ? `<p class="frase">${T(f)}</p>` : ''}
-      ${dito ? '' : `<p class="pe">${n.pos === 1 || n.vivo ? '' : `<span class="fz">${selo(n.nivel, n.ramo)}${NIVEIS[n.nivel].rot}</span>`}<span class="verF" aria-hidden="true">Ver a ficha</span></p>`}</div></div>`;
+      ${dito ? '' : `<p class="pe">${n.pos === 1 || omite(n) ? '' : `<span class="fz">${selo(n.nivel, n.ramo)}${NIVEIS[n.nivel].rot}</span>`}<span class="verF" aria-hidden="true">Ver a ficha</span></p>`}</div></div>`;
   }
 
   /* Um filho: o cartão, quantos filhos teve, e os netos ali embaixo quando se abre */
