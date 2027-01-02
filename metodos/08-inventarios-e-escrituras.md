@@ -230,6 +230,29 @@ Exemplo inventado: "Simão Jatobá, sapateiro, e Rita Curió, sua mulher, morado
 ## Testamento
 O índice costuma dar livro e folha. A data final é, muitas vezes, a da morte: separa homônimos. Leia quem é testamenteiro e quem ganha lembrança. Afilhado e sobrinho aparecem ali.
 
+### O testamento copiado no inventário dá os pais de quem morreu
+Serve quando o batismo de quem morreu não está on-line, o que acontece muito antes de 1850. O inventário de quem deixou testamento costuma trazer uma cópia dele, o **traslado**, nas primeiras folhas. E o testamento começa quase sempre assim: "sou catholico, apostolico romano, sou filho legitimo de ... e de ...". Logo depois vem "fui casado com ...", e o testador escolhe o testamenteiro, que muitas vezes é um irmão dele.
+
+1. No [texto completo](03-familysearch-buscar.md#as-quatro-buscas), busque `+SOBRENOME +testamento +"NOME DA MULHER"`. O nome da mulher separa os homônimos e leva direto à página da cópia.
+2. Abra o resultado e leia a folha que começa com "Traslado e fiel copia do registro do testamento". Confira o "filho legitimo de" na imagem, e não só na transcrição.
+3. Anote o testamenteiro. "Meu irmão fulano" dá um irmão, às vezes com o sobrenome da mãe.
+4. Siga também para a partilha: ela lista os filhos um por um, com a parte de cada um.
+
+Exemplo inventado: Bento Jatobá morreu em 1868, e o batismo dele, de 1820, não está on-line. A busca `+Jatobá +testamento +"Rita Curió"` traz um resultado só, o inventário dele. Na imagem 25 está escrito "sou filho legitimo de Simão Jatobá e Ana Curió", e o primeiro testamenteiro é "meu irmão Quirino Curió".
+
+*Engana* porque a cópia foi feita pelo escrivão, não é o papel original, e a data do testamento pode estar na folha seguinte. Sem o nome da mulher, a busca com "testamento" e um sobrenome comum traz centenas de processos. As primeiras imagens do processo podem ter cadeado, e o traslado costuma vir logo depois. Testado em 02/01/2027, num inventário de 1868 do centro-oeste de Minas: a busca com o nome da mulher trouxe um resultado só, e era a página do testamento, com os pais de quem morreu.
+
+### A certidão de batismo juntada ao inventário dá os avós
+Serve para confirmar uma geração com outro papel. Quando os filhos menores de quem morreu cresciam, a família juntava ao processo certidões de batismo para provar a idade deles. Essas certidões são cópias do livro da igreja e trazem os avós dos dois lados.
+
+1. Abra o inventário de um irmão ou de um tio do seu antepassado, e não só o dele.
+2. Vá às últimas imagens do processo e procure "Certifico que a folhas ... do Livro ... de assentos de baptismos".
+3. Leia o "neto paterno de ... e materno de ...". Separe a data do batismo da data em que a certidão foi passada.
+
+Exemplo inventado: no inventário de Quirino Jatobá, de 1875, uma certidão passada em 1897 copia o batismo de um filho dele, de 1872: "neto paterno de Simão Jatobá e Ana Curió". É a segunda prova de que Simão e Ana eram pais de Quirino, e também do irmão dele.
+
+*Engana* porque a certidão é cópia de cópia, e o padre que a passou pode ter errado a grafia. Nome igual ao do pai ("Antonio, filho de Antonio") confunde o processo do filho com o do pai: leia quem é a viúva antes de decidir de quem é o inventário. Testado em 02/01/2027, num inventário de 1875 do centro-oeste de Minas, com uma certidão passada em 1897.
+
 ## Escritura
 - **Leia o título primeiro.** Ele diz as partes, o assunto e às vezes o pai de quem vende.
 - Venda de terra diz como o vendedor a ganhou. "Em herança de seu pai, o falecido fulano" prova a filiação, mesmo quando o batismo cala.
